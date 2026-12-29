@@ -81,7 +81,9 @@ mctools install 26.4.1 --loader fabric --dir D:\mc-test
 - `--dir` is required. A separate test directory is recommended.
 - The latest stable Fabric Loader is used unless `--loader-version` is given.
 - Every downloaded file is verified with SHA-1 (for some Fabric libraries the hash comes from the same server, so it only detects corrupted transfers). If an existing file differs, the command stops without overwriting or deleting it.
-- After a failure, run the command again to resume.
+- If it fails or you press Ctrl+C, the files added by that run are removed (existing files are untouched). Add `--keep-partial` to keep them and resume later.
+- If the process was killed, run `mctools rollback --dir <dir>` to clean up the unfinished install. If it says the directory is in use, make sure no other mctools is running, then delete `<dir>\.mctools\lock`.
+- `installed.json` is backed up to `<dir>\.mctools\backups\` before it is updated.
 - Mods go to `<dir>\instances\<profile>\mods\`, separate for each version.
 - Only a release of Fabric API compatible with the requested version is used. When a newer one appears, a rerun stops and asks you to remove the old jar, so two versions never sit side by side.
 - Only HTTPS downloads are accepted.

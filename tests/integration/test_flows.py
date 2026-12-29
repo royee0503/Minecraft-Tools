@@ -85,3 +85,20 @@ def test_resourcepack_full_flow(monkeypatch, tmp_path):
     monkeypatch.setattr(resourcepacks, "read_input", lambda prompt: "26.3")
     assert resourcepacks.run() == 0
     assert [p.name for p in tmp_path.iterdir()] == ["VanillaTweaks_MC26.3.zip"]
+
+
+def test_mod_download_with_corrupt_record(monkeypatch, tmp_path, capsys):
+    config = tmp_path / "mods.json"
+    config.write_text(json.dumps({
+        "repository_dir": str(tmp_path / "repo"), "mods": [{"project": "a"}],
+    }), encoding="utf-8")
+    folder = tmp_path / "repo" / "1.21"
+    folder.mkdir(parents=True)
+    (folder / "installed.json").write_text("{bad", encoding="utf-8")
+    monkeypatch.setattr(api.SESSION, "get", fake_modrinth)
+    monkeypatch.setattr("builtins.input", lambda prompt: "1.21")
+    assert cli.run(config) == 0
+    assert "已備份" in capsys.readouterr().out
+    [backup] = folder.glob("installed.json.*.bak")
+    assert backup.read_text(encoding="utf-8") == "{bad"
+    assert json.loads((folder / "installed.json").read_text(encoding="utf-8")) == {"a": "mod-1.jar"}

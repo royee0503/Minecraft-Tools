@@ -83,7 +83,9 @@ mctools install 26.4.1 --loader fabric --dir D:\mc-test
 - `--dir` 為必填。建議使用獨立的測試目錄。
 - Fabric Loader 預設取最新穩定版，可用 `--loader-version` 指定。
 - 下載的每個檔案都驗證 SHA-1（部分 Fabric 函式庫的雜湊取自同一伺服器，只能防傳輸損毀）。既有檔案內容不符時會停止，不覆蓋也不刪除。
-- 中途失敗時，重新執行即可接續。
+- 中途失敗或按 Ctrl+C 時，會移除本次新增的檔案（原有檔案不動）。想保留已下載的部分以便接續，加上 `--keep-partial`。
+- 程式被強制終止時，用 `mctools rollback --dir <dir>` 清除未完成的安裝。若提示目錄使用中，確認沒有其他 mctools 在執行後，刪除 `<dir>\.mctools\lock`。
+- 更新 `installed.json` 前會先備份到 `<dir>\.mctools\backups\`。
 - 模組放在 `<dir>\instances\<版本設定>\mods\`，各版本互不混用。
 - 只選正式版且相容指定版本的 Fabric API。出新版後重跑會停止並請你手動移除舊 jar，避免兩個版本並存。
 - 所有下載僅接受 HTTPS。

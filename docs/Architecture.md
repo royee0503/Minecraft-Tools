@@ -75,7 +75,8 @@ src/minecraft_tools/
 
 - **目錄**：版本、libraries、assets 放在指定的 Minecraft 目錄；每個 profile 用獨立 `gameDir`（`instances/<profile id>/`）放 mods。P0-08 的 profile 須指向這裡。
 - **Fabric API**：經相依性解析器取得正式版，以 SHA-512 驗證，記入該 mods 資料夾的 `installed.json`。紀錄中的舊版 jar 仍在、或紀錄檔損壞時停止。
-- **交易紀錄**：另存 journal，記錄本次新建的檔案與備份。失敗時只移除本次新建者。
+- **交易紀錄**（`services/install_transaction.py`）：`.mctools/transactions/` 內的 journal 在下載前寫下預定新增的檔案與雜湊。失敗時只移除本次新增且內容未被改過者；`--keep-partial` 可改為保留。安裝成功後，先前未完成的紀錄標為 superseded，不可再回滾。
+- **鎖定**：`.mctools/lock` 防止兩個 mctools 同時寫入；強制終止後需手動刪除。
 - **版本資料**：Mojang manifest 與版本 JSON 提供 `sha1`、`size`；libraries 依 `rules` 過濾（含舊版 `natives`/`classifiers`）；assets 依 index 的 `hash`。natives 只下載，解壓由官方 Launcher 處理。
 - **寫入順序**：assets、libraries 先行（8 個執行緒），client jar 與版本 JSON 最後寫入。下載前先比對所有既有檔案，任一不符即停止。
 - **目標目錄**：`--dir` 必填，沒有預設值，避免誤寫真實 `.minecraft`。

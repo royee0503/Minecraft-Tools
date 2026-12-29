@@ -21,7 +21,8 @@ from ..infrastructure.filesystem import safe_join, write_new
 from ..infrastructure.http_client import secure
 from ..models.install import Document, FileTask, InstallPlan
 from ..providers import mojang
-from .mod_manager import outdated_mods, record_installed
+from . import install_transaction as transactions
+from .mod_manager import outdated_mods, planned_record
 
 WORKERS = 8
 
@@ -186,17 +187,7 @@ def check_disk_space(root: Path, needed: int) -> None:
         raise InstallError(f"磁碟空間不足：需要 {needed:,} bytes，可用 {free:,} bytes。")
 
 
-def install(
-    plan: InstallPlan,
-    root: Path,
-    progress: Callable[[int, int], None] = lambda done, total: None,
-    session_factory: Callable[[], requests.Session] | None = None,
-) -> int:
-    """
-    下載缺少的檔案，回傳下載數量。
-    既有檔案不覆蓋；有任何一個內容不符就在下載前停止。
-    中途失敗時，已驗證完成的檔案會保留，重新執行即可接續。
-    """
+def _checked_missing(plan: InstallPlan, root: Path) -> list[FileTask | Document]:
     missing, conflicts = inspect(plan, root)
     if conflicts:
         shown = "\n".join(f"  - {path}" for path in conflicts[:10])
@@ -204,7 +195,65 @@ def install(
             f"有 {len(conflicts)} 個既有檔案與預期不符或衝突，未下載任何檔案：\n{shown}"
         )
     check_disk_space(root, sum(task.size or 0 for task in missing))
+    return missing
 
+
+def install(
+    plan: InstallPlan,
+    root: Path,
+    progress: Callable[[int, int], None] = lambda done, total: None,
+    session_factory: Callable[[], requests.Session] | None = None,
+    keep_partial: bool = False,
+    notify: Callable[[str], None] = lambda message: None,
+) -> int:
+    """
+    下載缺少的檔案，回傳新增數量。
+    既有檔案不覆蓋；有任何一個衝突就在下載前停止。
+    中途失敗或中斷時回滾本次新增的檔案；keep_partial 時保留，可重新執行接續。
+    """
+    _checked_missing(plan, root)  # 有問題就在寫入任何東西（含鎖定檔）之前停止
+    with transactions.lock(root):
+        missing = _checked_missing(plan, root)  # 取得鎖之後再確認一次
+        record = planned_record(plan, root)
+        if not missing and not record:
+            transactions.supersede_pending(root)
+            return 0
+        transaction = transactions.Transaction.begin(root, missing, record)
+        try:
+            done = _download_all(plan, root, missing, progress, session_factory)
+            transaction.write_record()
+            transaction.commit()
+        except BaseException:
+            _handle_failure(transaction, keep_partial, notify)
+            raise
+    return done
+
+
+def _handle_failure(
+    transaction: transactions.Transaction,
+    keep_partial: bool,
+    notify: Callable[[str], None],
+) -> None:
+    if keep_partial:
+        notify("已保留完成的檔案，重新執行可接續；也可用 mctools rollback 清除。")
+        return
+    try:
+        removed, kept = transaction.rollback()
+    except OSError as exc:  # 不蓋掉原本的錯誤
+        notify(f"回滾失敗：{exc}。請稍後執行 mctools rollback。")
+        return
+    notify(f"已回滾本次安裝，移除 {removed} 個新增的檔案。")
+    for item in kept:
+        notify(f"未能回滾：{item}")
+
+
+def _download_all(
+    plan: InstallPlan,
+    root: Path,
+    missing: list[FileTask | Document],
+    progress: Callable[[int, int], None],
+    session_factory: Callable[[], requests.Session] | None,
+) -> int:
     local = threading.local()
 
     def fetch(task: FileTask) -> None:
@@ -235,5 +284,4 @@ def install(
                 fetch(item)
             done += 1
             progress(done, len(missing))
-    record_installed(plan, root)
     return done

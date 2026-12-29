@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..core.config import load_config, safe_version_folder
 from ..core.exceptions import ModrinthError
+from ..infrastructure.filesystem import replace_text
 from ..models.mods import (
     RESULT_ERROR,
     RESULT_NOT_UPDATED,
@@ -21,6 +22,7 @@ from ..models.mods import (
 )
 from ..providers.modrinth import get_known_game_versions, get_project_names
 from ..services.mod_manager import (
+    backup_invalid_installed,
     count_by_result,
     load_installed,
     process_mod,
@@ -57,7 +59,8 @@ def write_report(
     """將結果寫入 download_report.json，回傳報告路徑。"""
     folder.mkdir(parents=True, exist_ok=True)
     report_path = folder / REPORT_FILENAME
-    report_path.write_text(
+    replace_text(
+        report_path,
         json.dumps(
             {
                 "minecraft_version": game_version,
@@ -69,7 +72,6 @@ def write_report(
             ensure_ascii=False,
             indent=2,
         ),
-        encoding="utf-8",
     )
     return report_path
 
@@ -165,7 +167,10 @@ def run(config_path: Path) -> int:
     ]
     known_ids = set(get_project_names(listed_projects))
 
-    installed = load_installed(folder)
+    backup = backup_invalid_installed(folder)
+    if backup:
+        print(f"提醒：installed.json 損壞，已備份為 {backup.name}，本次重新建立紀錄。\n")
+    installed = {} if backup else load_installed(folder)
     results: list[ModResult] = []
     total = len(config.mods)
 

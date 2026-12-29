@@ -8,9 +8,10 @@ from pathlib import Path
 from typing import Any
 
 from ..core.exceptions import DownloadError, InstallError, ModrinthError
+from ..infrastructure.backup_manager import backup_file
 from ..infrastructure.checksum import expected_hash, find_mismatch
 from ..infrastructure.download_manager import download_file
-from ..infrastructure.filesystem import replace_file, safe_join
+from ..infrastructure.filesystem import replace_text, safe_join
 from ..models.install import FileTask, InstallPlan
 from ..models.mods import (
     RESULT_ERROR,
@@ -81,11 +82,27 @@ def load_installed(folder: Path) -> dict[str, str]:
 
 
 def save_installed(folder: Path, installed: dict[str, str]) -> None:
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / INSTALLED_FILENAME).write_text(
+    replace_text(
+        folder / INSTALLED_FILENAME,
         json.dumps(installed, ensure_ascii=False, indent=2, sort_keys=True),
-        encoding="utf-8",
     )
+
+
+def backup_invalid_installed(folder: Path) -> Path | None:
+    """
+    installed.json 存在但無法解讀時先備份，避免之後覆寫而遺失紀錄。
+    回傳備份路徑；檔案正常或不存在時回傳 None。
+    """
+    path = folder / INSTALLED_FILENAME
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and all(isinstance(v, str) for v in data.values()):
+            return None
+    except ValueError:
+        pass
+    return backup_file(path)
 
 
 def old_version_warning(
@@ -299,13 +316,18 @@ def extra_jars(plan: InstallPlan, root: Path) -> list[str]:
     return sorted(p.name for p in folder.glob("*.jar") if p.name not in wanted)
 
 
-def record_installed(plan: InstallPlan, root: Path) -> None:
-    """安裝成功後更新 installed.json，格式與模組下載器相同，保留其他紀錄。"""
+def planned_record(plan: InstallPlan, root: Path) -> tuple[str, bytes | None, bytes] | None:
+    """
+    安裝成功後 installed.json 應有的內容：(相對路徑, 原內容, 新內容)。
+    格式與模組下載器相同，保留其他紀錄；不需要更新時回傳 None。
+    """
     if not plan.records:
-        return
-    folder = _mods_folder(plan, root)
-    installed = _read_record(folder)
+        return None
+    path = _mods_folder(plan, root) / INSTALLED_FILENAME
+    original = path.read_bytes() if path.exists() else None
+    installed = _read_record(path.parent)
     updated = {**installed, **plan.records}
-    if updated != installed:
-        text = json.dumps(updated, ensure_ascii=False, indent=2, sort_keys=True)
-        replace_file(folder / INSTALLED_FILENAME, text.encode("utf-8"))
+    if updated == installed:
+        return None
+    text = json.dumps(updated, ensure_ascii=False, indent=2, sort_keys=True)
+    return f"{plan.mods_dir}/{INSTALLED_FILENAME}", original, text.encode("utf-8")

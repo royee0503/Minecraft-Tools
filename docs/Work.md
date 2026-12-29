@@ -10,8 +10,9 @@
 | P0-04 Minecraft 版本管理 | PASS（2026-12-29 確認） |
 | P0-05 Fabric Loader | PASS（2026-12-29 確認） |
 | P0-07 相依性解析 | PASS（2026-12-29 確認） |
-| P0-06 Fabric API | PASS（待人工確認） |
-| P0-08 ～ P0-10 | TODO |
+| P0-06 Fabric API | PASS（2026-12-29 確認） |
+| P0-09 安裝紀錄及保護 | PASS（待人工確認） |
+| P0-08、P0-10 | TODO |
 
 ## 2026-12-29 — P0-01
 
@@ -111,3 +112,17 @@
   - 實際下載到暫存目錄：26.4.1 共 5492 個檔案通過（Fabric API 0.170.1+26.4.1）；重跑新增 0 個；cp950 終端機輸出正常。暫存資料已刪除。
 - **未驗證**：遊戲啟動與 Fabric API 載入（需 P0-08 與真人驗收）。
 - **下一步**：人工確認後開始 P0-09（依 `plan.md`，排在 P0-08 前）。
+
+## 2026-12-29 — P0-09 安裝紀錄及保護
+
+- **修改檔案**：新增 `services/install_transaction.py`、`infrastructure/backup_manager.py`、`tests/unit/test_transaction.py`；修改 `version_manager.py`、`mod_manager.py`、`filesystem.py`、`cli/install.py`、`cli/mods.py`、測試、README、README_EN、設計文件。
+- **原因**：備份、交易紀錄、失敗回滾；修正 D1、D3。
+- **行為改變**：`mctools install` 失敗或中斷時預設回滾（P0-04 原為保留，依需求文件 §6 改變；`--keep-partial` 保留）；新增 `mctools rollback`；原模組下載器遇到無法解讀的 `installed.json` 先備份再重建；`installed.json` 與報告改為原子寫入。
+- **測試調整**：版本管理測試的檔案清單排除 `.mctools/`。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 225 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 實際下載途中以 taskkill 強制終止：殘留 lock 時拒絕；刪除 lock 後 `rollback` 移除 896 個檔案，原有檔案保留。
+- **過程中的問題**：並行修改紀錄檔時曾誤報未能回滾，已加入寫入標記修正；一次批次修改因比對次數不符中止，其餘部分補做。
+- **限制**：回滾無法處理斷電造成的檔案系統層級損毀；強制終止後的 lock 需手動刪除；原模組下載器不使用交易紀錄與 lock。
+- **下一步**：人工確認後開始 P0-08。需先確認 Launcher 設定檔格式。

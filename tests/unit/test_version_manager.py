@@ -22,7 +22,8 @@ def install(server, root):
 
 
 def files(root):
-    return sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())
+    found = (p.relative_to(root) for p in root.rglob("*") if p.is_file())
+    return sorted(p.as_posix() for p in found if p.parts[0] != ".mctools")
 
 
 def test_plan_filters_and_dedupes():

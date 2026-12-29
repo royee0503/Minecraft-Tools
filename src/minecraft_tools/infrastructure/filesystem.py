@@ -94,3 +94,14 @@ def replace_file(path: Path, content: bytes) -> None:
         os.replace(temp_path, path)
     finally:
         temp_path.unlink(missing_ok=True)
+
+
+def replace_text(path: Path, text: str) -> None:
+    """同 replace_file，但以文字模式寫入（換行符號依作業系統，與 write_text 相同）。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.part")
+    try:
+        temp_path.write_text(text, encoding="utf-8")
+        os.replace(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)
