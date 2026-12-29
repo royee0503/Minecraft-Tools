@@ -74,15 +74,53 @@ python vanillatweaks_downloader.py
 
 `mctools install` 會從 Mojang 官方來源下載指定版本的 client、libraries 與 assets。加上 `--loader fabric` 會一併安裝 Fabric Loader 與相容的 Fabric API（不要 Fabric API 時加 `--no-fabric-api`）。加上 `--add-profile` 會在官方 Launcher 新增一個安裝設定。
 
-```powershell
-python -m pip install -e .
-mctools install 26.4.1 --dir D:\mc-test --dry-run   # 只列出計畫，不寫入
-mctools install 26.4.1 --dir D:\mc-test
-mctools install 26.4.1 --loader fabric --dir D:\mc-test
+#### 安裝方式（裝進官方 Launcher）
 
-# 安裝到官方 Launcher（先關閉 Launcher）
-mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecraft"
+需要 Windows、Python 3.9 以上，以及官方 Minecraft Launcher（至少開啟並登入過一次）。以下指令在 PowerShell 執行。
+
+**1. 取得程式並安裝 `mctools`**（只需做一次）
+
+```powershell
+git clone https://github.com/royee0503/Minecraft-Tools.git
+cd .\Minecraft-Tools
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e .
 ```
+
+**2. 完全關閉 Minecraft Launcher，先預覽**
+
+把 `26.4.1` 換成你要的 Minecraft 版本。
+
+```powershell
+.\.venv\Scripts\mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecraft" --dry-run
+```
+
+預覽不會寫入任何檔案。最後顯示「（dry-run：未寫入任何檔案）」且沒有「衝突」或「程式停止」，再繼續下一步。
+
+**3. 實際安裝**（和上一步相同，拿掉 `--dry-run`）
+
+```powershell
+.\.venv\Scripts\mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecraft"
+```
+
+**4. 開遊戲**
+
+開啟 Launcher，選名稱以 `mctools` 開頭的設定（例如 `mctools fabric-loader-0.20.1-26.4.1`）後按開始。這個設定使用獨立資料夾，看不到原本的存檔是正常的。要加模組時，放進 `.minecraft\instances\<版本設定>\mods\`。
+
+#### 其他用法
+
+```powershell
+# 只下載到指定資料夾，不動 Launcher
+.\.venv\Scripts\mctools install 26.4.1 --loader fabric --dir D:\mc-test
+
+# 不安裝 Fabric（原版）
+.\.venv\Scripts\mctools install 26.4.1 --dir D:\mc-test
+
+# 清除未完成的安裝
+.\.venv\Scripts\mctools rollback --dir D:\mc-test
+```
+
+#### 說明
 
 - `--dir` 為必填。建議使用獨立的測試目錄。
 - Fabric Loader 預設取最新穩定版，可用 `--loader-version` 指定。
