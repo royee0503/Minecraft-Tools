@@ -6,7 +6,7 @@
 
 ### 功能
 
-本專案包含兩支獨立的小工具：
+本專案包含兩支獨立的下載器，以及開發中的安裝指令 `mctools`（見下方）：
 
 - **模組下載器**：依照 `mods.json` 中定義的模組清單，從 Modrinth 下載指定 Minecraft 版本的模組。
 - **材質包下載器**：從 Vanilla Tweaks 產生並下載指定 Minecraft 版本的材質包，材質包組合與 TaurusTweaks 相同，並依版本自動選用對應的清單（26.x 以後、1.21 及更舊）。
@@ -58,6 +58,7 @@ where.exe python
 #### 5. 安裝專案依賴
 ```powershell
 python -m pip install requests
+# 要使用 mctools 指令時改用：python -m pip install -e .
 ```
 
 #### 6. 執行程式
@@ -85,12 +86,13 @@ mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecr
 
 - `--dir` 為必填。建議使用獨立的測試目錄。
 - Fabric Loader 預設取最新穩定版，可用 `--loader-version` 指定。
-- 下載的每個檔案都驗證 SHA-1（部分 Fabric 函式庫的雜湊取自同一伺服器，只能防傳輸損毀）。既有檔案內容不符時會停止，不覆蓋也不刪除。
-- 中途失敗或按 Ctrl+C 時，會移除本次新增的檔案（原有檔案不動）。想保留已下載的部分以便接續，加上 `--keep-partial`。
-- 程式被強制終止時，用 `mctools rollback --dir <dir>` 清除未完成的安裝。若提示目錄使用中，確認沒有其他 mctools 在執行後，刪除 `<dir>\.mctools\lock`。
+- 遊戲檔案與函式庫驗證 SHA-1，模組驗證 SHA-512/SHA-1（部分 Fabric 函式庫的雜湊取自同一伺服器，只能防傳輸損毀）。Fabric 版本設定檔沒有官方雜湊，僅經 HTTPS 取得並檢查版本欄位。既有檔案內容不符時會停止，不覆蓋也不刪除。
+- 中途失敗或按 Ctrl+C 時，會移除本次新增的檔案（原有檔案、以及其他程式放入的檔案不動）。想保留已下載的部分以便接續，加上 `--keep-partial`。
+- 程式被強制終止時，用 `mctools rollback --dir <dir>` 清除未完成的安裝。修正前的開發版（`879e3a1` 以前）留下的未完成安裝不支援清除，檔案會保留。若提示目錄使用中，確認沒有其他 mctools 在執行後，刪除 `<dir>\.mctools\lock`。
 - 更新 `installed.json` 前會先備份到 `<dir>\.mctools\backups\`。
 - 模組放在 `<dir>\instances\<版本設定>\mods\`，各版本互不混用。
-- 只選正式版且相容指定版本的 Fabric API。出新版後重跑會停止並請你手動移除舊 jar，避免兩個版本並存。
+- 只選正式版且相容指定版本的 Fabric API。出新版後重跑會停止並請你手動移除舊 jar，避免兩個版本並存。先前未完成安裝留下的舊版 jar 也會讓安裝停止，先執行 `mctools rollback`。
+- 下載 Fabric API 後會檢查它要求的 Loader 版本，不符就停止。請改用較新的 `--loader-version` 或加 `--no-fabric-api`。`--dry-run` 不下載，因此只能檢查已存在的 jar。
 - 所有下載僅接受 HTTPS。
 - `--add-profile` 只新增一筆設定，不改動既有 profile，寫入前備份到 `<dir>\.mctools\backups\`。Launcher 開啟中或設定檔損壞時不寫入。
 - 新設定使用獨立資料夾 `<dir>\instances\<版本設定>\`，原有的存檔、模組與遊戲設定不會出現在裡面。
@@ -98,7 +100,7 @@ mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecr
 
 ### 安全原則
 
-- 兩支程式都只會新增檔案，絕不覆蓋或刪除你現有的檔案（只會清除自己產生的 `.part` 暫存檔）。
+- 兩支下載器絕不覆蓋或刪除你下載過的模組與材質包（只會清除自己產生的 `.part` 暫存檔）。模組下載器會更新自己的 `installed.json` 與 `download_report.json`。
 - 模組下載器：下載後會驗證檔案大小與雜湊值（hash，優先用 SHA-512，沒有時用 SHA-1）。沒有雜湊值的檔案不會下載，驗證失敗的檔案不會保留。同名檔案已存在時會先驗證大小與雜湊：相符才略過，不符會回報錯誤，但不覆蓋也不刪除。下載遇到逾時、連線中斷、伺服器錯誤或 429 時最多嘗試 3 次。模組出新版時，若舊版 jar 仍在資料夾中，只會提醒你手動移除，不會自動刪除。
 - 材質包下載器：先下載成暫存檔，確認是有效的 ZIP 才存成正式檔案；檔名重複時會自動加上 (1)、(2)。下載完成後會讀取 ZIP 內的 `Selected Packs.txt`，檢查送出的材質包是否都有打包進去。
 
@@ -116,6 +118,8 @@ src/minecraft_tools/
 └── models/          資料結構
 tests/               單元與整合測試（不連網路）
 ```
+
+安全問題回報見 [SECURITY.md](SECURITY.md)，參與開發見 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 執行測試：`python -m pip install -e ".[dev]"` 後執行 `python -m pytest`。
 

@@ -22,7 +22,8 @@ from ..infrastructure.http_client import secure
 from ..models.install import Document, FileTask, InstallPlan
 from ..providers import mojang
 from . import install_transaction as transactions
-from .mod_manager import outdated_mods, planned_record
+from .loader_requirements import loader_problem, require_compatible
+from .mod_manager import INSTALLED_FILENAME, outdated_mods, planned_record
 
 WORKERS = 8
 
@@ -175,7 +176,39 @@ def inspect(plan: InstallPlan, root: Path) -> tuple[list[FileTask | Document], l
                 conflicts.append(item.path)
         elif find_mismatch(path, _file_info(item), path.name):
             conflicts.append(item.path)
-    return missing, conflicts + outdated_mods(plan, root)
+    conflicts += outdated_mods(plan, root) + _leftover_jars(plan, root)
+    for item in plan.tasks:  # 已經在硬碟上的模組也要符合 Loader 版本
+        if item.kind == "mod" and item not in missing and item.path not in conflicts:
+            problem = loader_problem(safe_join(root, item.path), plan.loader_version)
+            if problem:
+                conflicts.append(f"{item.path}（{problem}）")
+    return missing, conflicts
+
+
+def _plan_paths(plan: InstallPlan) -> set[str]:
+    paths = {item.path for item in plan.tasks + plan.final + plan.documents}
+    if plan.records:
+        paths.add(f"{plan.mods_dir}/{INSTALLED_FILENAME}")
+    return paths
+
+
+def _leftover_jars(plan: InstallPlan, root: Path) -> list[str]:
+    """先前未完成的安裝留下、這次用不到的模組；並存會讓遊戲無法啟動。"""
+    if not plan.mods_dir:
+        return []
+    wanted = _plan_paths(plan)
+    found = set()
+    for _, data in transactions.pending(root):
+        for entry in data.get("created", []):
+            relative = str(entry.get("path", ""))
+            if (
+                relative.startswith(f"{plan.mods_dir}/")
+                and relative.endswith(".jar")
+                and relative not in wanted
+                and (root / relative).exists()
+            ):
+                found.add(relative)
+    return [f"{path}（先前未完成安裝的舊版，請先執行 mctools rollback）" for path in sorted(found)]
 
 
 def check_disk_space(root: Path, needed: int) -> None:
@@ -216,11 +249,14 @@ def install(
         missing = _checked_missing(plan, root)  # 取得鎖之後再確認一次
         record = planned_record(plan, root)
         if not missing and not record:
-            transactions.supersede_pending(root)
+            transactions.supersede_pending(root, _plan_paths(plan))
             return 0
         transaction = transactions.Transaction.begin(root, missing, record)
+        transaction.adopted = _plan_paths(plan)
         try:
-            done = _download_all(plan, root, missing, progress, session_factory)
+            done = _download_all(
+                plan, root, missing, progress, session_factory, transaction.published,
+            )
             transaction.write_record()
             transaction.commit()
         except BaseException:
@@ -253,6 +289,7 @@ def _download_all(
     missing: list[FileTask | Document],
     progress: Callable[[int, int], None],
     session_factory: Callable[[], requests.Session] | None,
+    published: Callable[[str], None],
 ) -> int:
     local = threading.local()
 
@@ -260,11 +297,24 @@ def _download_all(
         if not hasattr(local, "session"):
             local.session = (session_factory or new_session)()
         download_file(_file_info(task), safe_join(root, task.path), local.session)
+        published(task.path)
 
     final = set(plan.final) | set(plan.documents)
     done = 0
+    # 模組先下載並檢查 Loader 需求，不相容時不必下載完整個遊戲。
+    mods = [task for task in missing if task not in final and task.kind == "mod"]
+    for task in mods:
+        fetch(task)
+        require_compatible(safe_join(root, task.path), plan.loader_version)
+        done += 1
+        progress(done, len(missing))
+
     with ThreadPoolExecutor(WORKERS) as pool:
-        futures = [pool.submit(fetch, task) for task in missing if task not in final]
+        futures = [
+            pool.submit(fetch, task)
+            for task in missing
+            if task not in final and task.kind != "mod"
+        ]
         try:
             for future in as_completed(futures):
                 future.result()
@@ -280,6 +330,7 @@ def _download_all(
         if item in missing:
             if isinstance(item, Document):
                 write_new(safe_join(root, item.path), item.content)
+                published(item.path)
             else:
                 fetch(item)
             done += 1

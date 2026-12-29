@@ -46,7 +46,7 @@ def install(pair, root):
 
 def test_installs_into_isolated_mods_folder(setup, tmp_path):
     install(setup(), tmp_path)
-    assert (tmp_path / MODS / "fabric-api-1.jar").read_bytes() == b"fabric-api-1"
+    assert (tmp_path / MODS / "fabric-api-1.jar").read_bytes() == FakeModrinth().content
     record = json.loads((tmp_path / MODS / "installed.json").read_text(encoding="utf-8"))
     assert record == {"fabric-api": "fabric-api-1.jar"}
     assert not (tmp_path / "mods").exists()

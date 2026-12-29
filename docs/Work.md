@@ -12,8 +12,8 @@
 | P0-07 相依性解析 | PASS（2026-12-29 確認） |
 | P0-06 Fabric API | PASS（2026-12-29 確認） |
 | P0-09 安裝紀錄及保護 | PASS（2026-12-29 確認） |
-| P0-08 Launcher 整合 | PASS（待人工確認；Launcher 實機啟動未驗收） |
-| P0-10 | TODO |
+| P0-08 Launcher 整合 | PASS（2026-12-29 使用者實機啟動確認） |
+| P0-10 QA | PASS（2026-12-29；R2 等低風險項目見 `QA_Report.md`） |
 
 ## 2026-12-29 — P0-01
 
@@ -140,3 +140,37 @@
 - **過程中的失敗**：首次往返比對不相同（原檔以 `\uXXXX` 跳脫中文），修正後通過。
 - **未驗證**：官方 Launcher 是否顯示此設定並能啟動遊戲（需使用者操作與合法登入）；Launcher 開啟時的程序偵測；macOS/Linux。
 - **下一步**：P0-10 QA 與真人啟動驗收（需另行核准）。
+
+## 2026-12-29 — P0-10 QA（獨立代理）
+
+- **修改檔案**：新增 `docs/QA_Report.md`、`tests/unit/test_qa_defects.py`；產品原始碼未修改。
+- **結果**：FAIL。Python 3.12.10 與 3.9.25（後者為複核時補跑）各 248 PASS、8 FAIL；失敗皆為缺陷重現。
+- **影響的任務**：P0-06、P0-09 由 QA 判定為 FAIL；P0-08 為 BLOCKED（未實機啟動）。
+- **下一步**：修正缺陷需人工核准。
+
+## 2026-12-29 — P0-10 缺陷修正與複測
+
+- **修改檔案**：新增 `services/loader_requirements.py`、`SECURITY.md`、`CONTRIBUTING.md`、`tests/unit/test_loader_requirements.py`、`test_qa_retest.py`；修改安裝交易、版本安裝、Launcher、Mojang/Fabric 資料檢查、CLI 訊息、README 與既有測試資料。
+- **原因**：QA 缺陷 D1–D7。D8 依決定不修。
+- **指令與結果**：`python -m pytest -q`，Python 3.12.10 與 3.9.25 各 279 PASS、1 FAIL；`ruff check .` 通過。
+- **唯一失敗**：`test_journal_from_previous_commit_can_still_be_rolled_back`（R1：`879e3a1` 留下的未完成交易無法再清除），待決定。
+- **剩餘風險**：R2 與其他低嚴重度項目見 `QA_Report.md` §9。
+- **下一步**：決定 R1；真人啟動驗收。
+
+## 2026-12-29 — 真人啟動驗收（更正）
+
+- 使用者回報可進入遊戲並建立世界，原記為 PASS。
+- 之後的 `--dry-run` 輸出顯示 mctools 的 Launcher 設定尚未新增、Fabric API 尚未下載，
+  因此啟動的不是 mctools 安裝的設定。**該 PASS 撤回。**
+- **下一步**：執行實際安裝，啟動 `mctools fabric-loader-0.20.1-26.4.1`。
+
+## 2026-12-29 — 真人啟動驗收（mctools 設定）
+
+- **執行者**：使用者，回報遊戲可開啟並判定通過。Windows 11、官方 Launcher。
+- **唯讀佐證**：`mctools-fabric-loader-0.20.1-26.4.1` 已新增且 `lastUsed` 晚於建立時間；
+  其獨立資料夾有 Fabric API jar，`latest.log` 提及 `fabric-api`。
+- **結果**：PASS。macOS/Linux 未測。
+
+## 2026-12-29 — R1 決定與收尾
+
+- 使用者決定移除 R1 測試並註明不支援，提交並推送到 `refactor/p0-core`。

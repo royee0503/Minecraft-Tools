@@ -2,14 +2,27 @@
 
 from __future__ import annotations
 
+import io
+import json
+import zipfile
+
 from conftest import FakeResponse, file_info, mod_version
 
 CDN = "https://cdn.example/"
 
 
+def jar(tag, requirement=">=1.0"):
+    """含 fabric.mod.json 的最小模組 jar；相同參數產生相同內容。"""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        metadata = {"id": tag, "depends": {"fabricloader": requirement}}
+        archive.writestr(zipfile.ZipInfo("fabric.mod.json"), json.dumps(metadata))
+    return buffer.getvalue()
+
+
 class FakeModrinth:
-    def __init__(self, number="1", game="1.0", filename=None, **extra):
-        self.content = f"fabric-api-{number}".encode()
+    def __init__(self, number="1", game="1.0", filename=None, requirement=">=1.0", **extra):
+        self.content = jar(f"fabric-api-{number}", requirement)
         info = file_info(self.content, filename or f"fabric-api-{number}.jar")
         self.version = mod_version(
             info, id=f"v{number}", project_id="P7", version_number=number,

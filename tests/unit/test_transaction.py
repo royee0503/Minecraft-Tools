@@ -163,7 +163,8 @@ def test_recover_after_hard_kill(setup, tmp_path):
     before = files(tmp_path)
     _, plan = setup
     missing, _ = vm.inspect(plan, tmp_path)
-    tx.Transaction.begin(tmp_path, missing, mm.planned_record(plan, tmp_path))
+    transaction = tx.Transaction.begin(tmp_path, missing, mm.planned_record(plan, tmp_path))
+    transaction.published("libraries/a/lib.jar")
     lib = tmp_path / "libraries" / "a" / "lib.jar"
     lib.parent.mkdir(parents=True)
     lib.write_bytes(b"library")
@@ -175,7 +176,7 @@ def test_recover_after_hard_kill(setup, tmp_path):
 def test_rollback_keeps_modified_file(setup, tmp_path):
     _, plan = setup
     missing, _ = vm.inspect(plan, tmp_path)
-    tx.Transaction.begin(tmp_path, missing)
+    tx.Transaction.begin(tmp_path, missing).published("libraries/a/lib.jar")
     lib = tmp_path / "libraries" / "a" / "lib.jar"
     lib.parent.mkdir(parents=True)
     lib.write_bytes(b"changed by someone")

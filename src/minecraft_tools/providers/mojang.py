@@ -39,7 +39,10 @@ def fetch_json(session: requests.Session, url: str, sha1: str | None = None) -> 
 
 def find_version(session: requests.Session, version: str) -> dict[str, Any]:
     """回傳官方 manifest 中指定版本的項目。"""
-    for entry in fetch_json(session, MANIFEST_URL).get("versions", []):
+    versions = fetch_json(session, MANIFEST_URL).get("versions")
+    if not isinstance(versions, list) or not all(isinstance(v, dict) for v in versions):
+        raise InstallError("版本清單格式異常")
+    for entry in versions:
         if entry.get("id") == version:
             return entry
     raise InstallError(f"找不到 Minecraft 版本：{version}")

@@ -4,7 +4,7 @@
 
 ### Features
 
-This project contains two independent tools:
+This project contains two independent downloaders, plus the in-development `mctools` install command (see below):
 
 - **Mod downloader**: Downloads mods for a specified Minecraft version from Modrinth, based on the mod list defined in `mods.json`.
 - **Resource pack downloader**: Generates and downloads resource packs for a specified Minecraft version from Vanilla Tweaks. The pack selection matches TaurusTweaks, and the matching list is chosen automatically by version (26.x and later, or 1.21 and earlier).
@@ -56,6 +56,7 @@ The first Python path shown by `where.exe python` should be inside the project's
 #### 5. Install the project dependency
 ```powershell
 python -m pip install requests
+# To use the mctools command, run instead: python -m pip install -e .
 ```
 
 #### 6. Run the programs
@@ -83,20 +84,22 @@ mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecr
 
 - `--dir` is required. A separate test directory is recommended.
 - The latest stable Fabric Loader is used unless `--loader-version` is given.
-- Every downloaded file is verified with SHA-1 (for some Fabric libraries the hash comes from the same server, so it only detects corrupted transfers). If an existing file differs, the command stops without overwriting or deleting it.
-- If it fails or you press Ctrl+C, the files added by that run are removed (existing files are untouched). Add `--keep-partial` to keep them and resume later.
+- Game files and libraries are verified with SHA-1, mods with SHA-512/SHA-1 (for some Fabric libraries the hash comes from the same server, so it only detects corrupted transfers). The Fabric version profile has no official hash; it is only fetched over HTTPS and its version fields are checked. If an existing file differs, the command stops without overwriting or deleting it.
+- If it fails or you press Ctrl+C, the files added by that run are removed (existing files, and files placed by other programs, are untouched). Add `--keep-partial` to keep them and resume later.
 - If the process was killed, run `mctools rollback --dir <dir>` to clean up the unfinished install. If it says the directory is in use, make sure no other mctools is running, then delete `<dir>\.mctools\lock`.
 - `installed.json` is backed up to `<dir>\.mctools\backups\` before it is updated.
 - Mods go to `<dir>\instances\<profile>\mods\`, separate for each version.
-- Only a release of Fabric API compatible with the requested version is used. When a newer one appears, a rerun stops and asks you to remove the old jar, so two versions never sit side by side.
+- Only a release of Fabric API compatible with the requested version is used. When a newer one appears, a rerun stops and asks you to remove the old jar, so two versions never sit side by side. An old jar left by an unfinished install also stops the run; use `mctools rollback` first.
+- After downloading Fabric API, the Loader version it requires is checked and the install stops if it does not match. Use a newer `--loader-version` or `--no-fabric-api`. `--dry-run` downloads nothing, so it can only check jars already on disk.
 - Only HTTPS downloads are accepted.
+- Unfinished installs left by development builds up to `879e3a1` cannot be rolled back; their files are kept.
 - `--add-profile` only adds one entry. Existing profiles are not changed, and the settings file is backed up to `<dir>\.mctools\backups\` first. Nothing is written while the Launcher is running or if the file is corrupt.
 - The new installation uses its own folder `<dir>\instances\<profile>\`; your existing worlds, mods and game settings do not appear in it.
 - To remove it, delete the installation on the Launcher's Installations page.
 
 ### Safety Principles
 
-- Both programs only add new files. They never overwrite or delete your existing files (they only clean up their own `.part` temporary files).
+- Neither downloader overwrites or deletes mods or resource packs you have downloaded (they only clean up their own `.part` temporary files). The mod downloader updates its own `installed.json` and `download_report.json`.
 - Mod downloader: Verifies file size and hash after downloading (SHA-512 preferred, SHA-1 as a fallback). Files without a hash are not downloaded, and files that fail verification are not retained. If a file with the same name already exists, its size and hash are checked: it is skipped only if they match, otherwise an error is reported and the file is neither overwritten nor deleted. Downloads are attempted up to 3 times on timeouts, dropped connections, server errors and 429. When a mod has a newer version and the old jar is still in the folder, the program only reminds you to remove it manually and never deletes it automatically.
 - Resource pack downloader: Downloads to a temporary file first, and only saves it as the final file once it is confirmed to be a valid ZIP. If the file name is taken, it adds (1), (2), and so on. After downloading, it reads `Selected Packs.txt` inside the ZIP to check that every requested pack was included.
 
@@ -114,6 +117,8 @@ src/minecraft_tools/
 └── models/          Data structures
 tests/               Unit and integration tests (no network)
 ```
+
+To report a security issue see [SECURITY.md](SECURITY.md); to contribute see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 To run the tests: `python -m pip install -e ".[dev]"`, then `python -m pytest`.
 

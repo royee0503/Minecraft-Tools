@@ -48,9 +48,12 @@ def loader_versions(session: requests.Session, game_version: str) -> list[dict[s
         return []
     data = _json(_content(response, url), url)
     try:
-        return [item["loader"] for item in data]
+        loaders = [item["loader"] for item in data]
+        if not all(isinstance(loader["version"], str) for loader in loaders):
+            raise TypeError("version 不是字串")
     except (KeyError, TypeError) as exc:
         raise InstallError(f"Fabric 資料格式異常：{exc!r}") from exc
+    return loaders
 
 
 def fetch_profile(

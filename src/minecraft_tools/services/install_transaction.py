@@ -3,7 +3,8 @@
 
 紀錄放在 <遊戲目錄>/.mctools/transactions/。下載前先寫下「打算新增哪些檔案、
 內容雜湊是什麼」，因此就算程式被強制終止，之後仍能用 rollback 清除。
-回滾只處理本次交易新增、且內容仍與寫入時相同的檔案；被改過的一律保留。
+回滾只處理本次交易確實建立、且內容仍與寫入時相同的檔案；其他一律保留。
+每建立一個檔案就記到同名的 .published 檔，用來分辨別的程式放進來的相同檔案。
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import contextlib
 import hashlib
 import json
 import os
+import threading
 import time
 import uuid
 from collections.abc import Iterator
@@ -76,16 +78,45 @@ def _save(path: Path, data: dict) -> None:
     replace_file(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
-def supersede_pending(root: Path) -> None:
-    """安裝成功後，先前未完成交易的檔案已成為安裝的一部分，不可再回滾。"""
+def supersede_pending(root: Path, adopted: set[str]) -> None:
+    """
+    安裝成功後，它用到的檔案（adopted）不可再被先前未完成的交易回滾。
+    用不到的檔案仍留在那些交易裡，之後可用 rollback 清除。
+    """
     for path, data in pending(root):
-        _save(path, {**data, "status": "superseded"})
+        rest = {
+            key: [e for e in data.get(key, []) if e.get("path") not in adopted]
+            for key in ("created", "replaced")
+        }
+        if rest["created"] or rest["replaced"]:
+            _save(path, {**data, **rest})
+        else:
+            _save(path, {**data, "status": "superseded"})
 
 
 class Transaction:
     def __init__(self, root: Path, path: Path, data: dict):
         self.root, self.path, self.data = root, path, data
         self._record: tuple[str, bytes | None, bytes] | None = None
+        self.adopted: set[str] = set()  # 成功後由本次安裝接手的路徑
+        self._log_lock = threading.Lock()
+
+    def published(self, relative: str) -> None:
+        """記下一個確實由本次交易建立的檔案（下載執行緒會同時呼叫）。"""
+        line = json.dumps(relative, ensure_ascii=False) + "\n"
+        with self._log_lock, self.path.with_suffix(".published").open("a", encoding="utf-8") as log:
+            log.write(line)
+
+    def _published_paths(self) -> set[str]:
+        try:
+            text = self.path.with_suffix(".published").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return set()
+        found = set()
+        for line in text.splitlines():
+            with contextlib.suppress(ValueError):  # 強制終止可能留下半行
+                found.add(json.loads(line))
+        return found
 
     @classmethod
     def begin(
@@ -138,6 +169,8 @@ class Transaction:
         if _read(path) != original:
             raise InstallError(f"{relative} 在安裝期間被其他程式修改，停止寫入")
         replace_file(path, new)
+        if original is None:
+            self.published(relative)
         for entry in self.data["replaced"]:
             entry["written"] = True
         _save(self.path, self.data)
@@ -161,7 +194,7 @@ class Transaction:
         return entry["backup"]
 
     def commit(self) -> None:
-        supersede_pending(self.root)
+        supersede_pending(self.root, self.adopted)
         self.data["status"] = "committed"
         _save(self.path, self.data)
 
@@ -172,13 +205,17 @@ class Transaction:
 
     def rollback(self) -> tuple[int, list[str]]:
         """回傳 (移除的檔案數, 未能回滾的項目)。"""
-        removed, kept = 0, []
+        removed, kept, unconfirmed = 0, [], []
+        published = self._published_paths()
         parents = set()
         for entry in self.data.get("created", []):
             try:
                 path = safe_join(self.root, entry["path"])
                 parents.add((path.parent, path.name))
                 if not path.exists():
+                    continue
+                if entry["path"] not in published:
+                    unconfirmed.append(f"{entry['path']}（無法確認是本次建立，保留）")
                     continue
                 info = {"size": entry.get("size"), "hashes": entry}
                 if find_mismatch(path, info, path.name):
@@ -188,6 +225,8 @@ class Transaction:
                 removed += 1
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                 kept.append(f"{entry.get('path')}（{exc}）")
+
+        from . import launcher_manager  # 延後匯入：launcher_manager 也使用本模組
 
         for entry in self.data.get("replaced", []):
             try:
@@ -201,8 +240,13 @@ class Transaction:
                         continue  # 本次沒寫過它，現有內容是別人的，不動
                     kept.append(f"{entry['path']}（已被其他程式修改，原內容在 {entry['backup']}）")
                     continue
+                if entry["path"] in launcher_manager.PROFILE_FILES and (
+                    launcher_manager.launcher_running()
+                ):
+                    kept.append(f"{entry['path']}（Launcher 正在執行，未還原；關閉後再執行 rollback）")
+                    continue
                 replace_file(path, backup.read_bytes())
-            except (OSError, ValueError, KeyError, TypeError) as exc:
+            except (OSError, ValueError, KeyError, TypeError, InstallError) as exc:
                 kept.append(f"{entry.get('path')}（{exc}）")
 
         # 被強制終止時可能留下這些檔案專屬的暫存檔。
@@ -219,7 +263,7 @@ class Transaction:
 
         self.data["status"] = "rollback_incomplete" if kept else "rolled_back"
         _save(self.path, self.data)
-        return removed, kept
+        return removed, kept + unconfirmed
 
 
 def rollback_pending(root: Path) -> tuple[int, int, list[str]]:

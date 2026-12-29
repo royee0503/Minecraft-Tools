@@ -136,6 +136,7 @@ def add_profile(root: Path, version_id: str, filename: str | None = None) -> tup
     with transactions.lock(root):
         change = plan_profile(root, version_id, filename)  # 寫入前重新讀取
         if change.new is None:
+            transactions.supersede_pending(root, {change.filename})
             return change, ""
         transaction = transactions.Transaction.begin(root, [])
         try:
@@ -144,4 +145,5 @@ def add_profile(root: Path, version_id: str, filename: str | None = None) -> tup
         except BaseException:
             transaction.rollback()
             raise
+        transactions.supersede_pending(root, {change.filename})
     return change, backup

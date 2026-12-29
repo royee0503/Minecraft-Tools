@@ -109,11 +109,15 @@ def run(args: argparse.Namespace) -> int:
         return 1 if conflicts else 0
 
     if install_transaction.pending(root):
-        print("注意：有先前未完成的安裝。本次成功後會併入；要清除請用 mctools rollback。")
+        print("注意：有先前未完成的安裝。本次用到的檔案會併入；其餘可用 mctools rollback 清除。")
     count = version_manager.install(
         plan, root, _progress, keep_partial=args.keep_partial, notify=print,
     )
-    print(f"完成：新增 {count} 個檔案，下載內容皆通過雜湊驗證。")
+    if plan.documents:
+        print(f"完成：新增 {count} 個檔案。")
+        print("Fabric 版本設定檔沒有官方雜湊（僅經 HTTPS 取得並檢查版本欄位），其餘下載皆通過雜湊驗證。")
+    else:
+        print(f"完成：新增 {count} 個檔案，下載內容皆通過雜湊驗證。")
     if plan.mods_dir:
         print(f"模組位置：{root / plan.mods_dir}")
     if not args.add_profile:

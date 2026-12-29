@@ -90,6 +90,14 @@ src/minecraft_tools/
 - 新增 `mctools-<版本設定>`，`gameDir` 指向 `instances/<版本設定>`；相同版本與 `gameDir` 已存在時不修改，同名但內容不同時停止。
 - 沿用原檔的縮排、換行與跳脫寫法，保留未知欄位。
 
+## P0-10 修正
+
+- `services/loader_requirements.py`：讀模組 jar 最外層 `fabric.mod.json` 的 Loader 需求；看不懂時停止。模組先於其他檔案下載。
+- 交易另記 `<name>.published`，回滾只刪確認由本次建立的檔案。強制終止恰好落在「建立檔案」與「寫入紀錄」之間時，該檔案會保留並回報。
+- 成功安裝只從未完成交易中移除它用到的路徑。
+- R1（決定不支援）：`879e3a1` 以前的未完成交易沒有 `.published` 紀錄，`rollback` 保留其檔案。
+- Launcher 執行中時 `rollback` 不還原它的設定檔。
+
 ## 7. 安全
 
 路徑一律解析後確認仍在允許的根目錄內；只接受 HTTPS（含重新導向）；不處理帳號與 Token；JSON 更新保留未知欄位並採原子寫入。
