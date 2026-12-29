@@ -142,8 +142,31 @@ class Transaction:
             entry["written"] = True
         _save(self.path, self.data)
 
+    def replace(self, relative: str, original: bytes, new: bytes) -> str:
+        """
+        備份後更新一個既有檔案，回傳備份的相對路徑。
+        現有內容必須仍是 original，否則代表被其他程式改過，停止寫入。
+        """
+        path = safe_join(self.root, relative)
+        backup = backup_file(path, self.root / STATE_DIR / "backups" / self.path.stem)
+        entry = {"path": relative, "sha1": _sha1(new), "size": len(new),
+                 "backup": backup.relative_to(self.root).as_posix()}
+        self.data["replaced"].append(entry)
+        _save(self.path, self.data)
+        if _read(path) != original or backup.read_bytes() != original:
+            raise InstallError(f"{relative} 被其他程式修改中，停止寫入")
+        replace_file(path, new)
+        entry["written"] = True
+        _save(self.path, self.data)
+        return entry["backup"]
+
     def commit(self) -> None:
         supersede_pending(self.root)
+        self.data["status"] = "committed"
+        _save(self.path, self.data)
+
+    def commit_profile(self) -> None:
+        """只更新 Launcher 設定的交易完成；不影響其他未完成的安裝。"""
         self.data["status"] = "committed"
         _save(self.path, self.data)
 

@@ -71,13 +71,16 @@ python vanillatweaks_downloader.py
 
 ### 下載官方遊戲檔案（開發中）
 
-`mctools install` 會從 Mojang 官方來源下載指定版本的 client、libraries 與 assets。加上 `--loader fabric` 會一併安裝 Fabric Loader 與相容的 Fabric API（不要 Fabric API 時加 `--no-fabric-api`）。目前**只放置檔案**，不會新增官方 Launcher 的安裝設定。
+`mctools install` 會從 Mojang 官方來源下載指定版本的 client、libraries 與 assets。加上 `--loader fabric` 會一併安裝 Fabric Loader 與相容的 Fabric API（不要 Fabric API 時加 `--no-fabric-api`）。加上 `--add-profile` 會在官方 Launcher 新增一個安裝設定。
 
 ```powershell
 python -m pip install -e .
 mctools install 26.4.1 --dir D:\mc-test --dry-run   # 只列出計畫，不寫入
 mctools install 26.4.1 --dir D:\mc-test
 mctools install 26.4.1 --loader fabric --dir D:\mc-test
+
+# 安裝到官方 Launcher（先關閉 Launcher）
+mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecraft"
 ```
 
 - `--dir` 為必填。建議使用獨立的測試目錄。
@@ -89,6 +92,9 @@ mctools install 26.4.1 --loader fabric --dir D:\mc-test
 - 模組放在 `<dir>\instances\<版本設定>\mods\`，各版本互不混用。
 - 只選正式版且相容指定版本的 Fabric API。出新版後重跑會停止並請你手動移除舊 jar，避免兩個版本並存。
 - 所有下載僅接受 HTTPS。
+- `--add-profile` 只新增一筆設定，不改動既有 profile，寫入前備份到 `<dir>\.mctools\backups\`。Launcher 開啟中或設定檔損壞時不寫入。
+- 新設定使用獨立資料夾 `<dir>\instances\<版本設定>\`，原有的存檔、模組與遊戲設定不會出現在裡面。
+- 不需要時，在 Launcher 的「安裝」頁面刪除該設定即可。
 
 ### 安全原則
 

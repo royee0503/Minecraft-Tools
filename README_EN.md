@@ -69,13 +69,16 @@ Follow the on-screen prompt to enter a Minecraft version. Both programs can be c
 
 ### Download Official Game Files (in development)
 
-`mctools install` downloads the client, libraries and assets of a given version from Mojang's official sources. Add `--loader fabric` to also install Fabric Loader and a compatible Fabric API (add `--no-fabric-api` to skip Fabric API). For now it **only places files**: it does not add a profile to the official Launcher.
+`mctools install` downloads the client, libraries and assets of a given version from Mojang's official sources. Add `--loader fabric` to also install Fabric Loader and a compatible Fabric API (add `--no-fabric-api` to skip Fabric API). Add `--add-profile` to add an installation to the official Launcher.
 
 ```powershell
 python -m pip install -e .
 mctools install 26.4.1 --dir D:\mc-test --dry-run   # show the plan, write nothing
 mctools install 26.4.1 --dir D:\mc-test
 mctools install 26.4.1 --loader fabric --dir D:\mc-test
+
+# Install into the official Launcher (close the Launcher first)
+mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecraft"
 ```
 
 - `--dir` is required. A separate test directory is recommended.
@@ -87,6 +90,9 @@ mctools install 26.4.1 --loader fabric --dir D:\mc-test
 - Mods go to `<dir>\instances\<profile>\mods\`, separate for each version.
 - Only a release of Fabric API compatible with the requested version is used. When a newer one appears, a rerun stops and asks you to remove the old jar, so two versions never sit side by side.
 - Only HTTPS downloads are accepted.
+- `--add-profile` only adds one entry. Existing profiles are not changed, and the settings file is backed up to `<dir>\.mctools\backups\` first. Nothing is written while the Launcher is running or if the file is corrupt.
+- The new installation uses its own folder `<dir>\instances\<profile>\`; your existing worlds, mods and game settings do not appear in it.
+- To remove it, delete the installation on the Launcher's Installations page.
 
 ### Safety Principles
 

@@ -84,11 +84,18 @@ src/minecraft_tools/
 - **版本設定**：只寫 `versions/<id>/<id>.json`，不建立空 jar（與官方 fabric-installer 的 `ClientInstaller` 一致）。比對既有檔案時忽略伺服器產生的 `releaseTime`、`time`。
 - **Java**：需求版本取自版本 JSON（26.4.1 為 25）。runtime 由官方 Launcher 管理。
 
+## Launcher 整合（P0-08，`services/launcher_manager.py`）
+
+- `--add-profile` 才寫入。下載前先檢查；下載完成後以獨立交易寫入，失敗時保留已下載的遊戲檔案。
+- 新增 `mctools-<版本設定>`，`gameDir` 指向 `instances/<版本設定>`；相同版本與 `gameDir` 已存在時不修改，同名但內容不同時停止。
+- 沿用原檔的縮排、換行與跳脫寫法，保留未知欄位。
+
 ## 7. 安全
 
 路徑一律解析後確認仍在允許的根目錄內；只接受 HTTPS（含重新導向）；不處理帳號與 Token；JSON 更新保留未知欄位並採原子寫入。
 
 ## 8. 待確認事項
 
-- Launcher profile 格式尚未查到官方規格。P0-08 動工前須確認實際使用的檔案與欄位，未確認前不寫入。
+- Launcher profile 沒有官方格式規格。P0-08 依官方 fabric-installer 原始碼（檔名、欄位）、Minecraft Wiki（`gameDir`）與本機檔案結構（格式版本 6）實作。Launcher 改版時需重新確認。
+- Launcher 程序名稱：`Minecraft.exe`（Store 版套件內容查得）、`MinecraftLauncher.exe`；macOS、Linux 名稱未實機確認。
 - Minecraft EULA 與使用指南頁面本次逾時未讀到。

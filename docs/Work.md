@@ -11,8 +11,9 @@
 | P0-05 Fabric Loader | PASS（2026-12-29 確認） |
 | P0-07 相依性解析 | PASS（2026-12-29 確認） |
 | P0-06 Fabric API | PASS（2026-12-29 確認） |
-| P0-09 安裝紀錄及保護 | PASS（待人工確認） |
-| P0-08、P0-10 | TODO |
+| P0-09 安裝紀錄及保護 | PASS（2026-12-29 確認） |
+| P0-08 Launcher 整合 | PASS（待人工確認；Launcher 實機啟動未驗收） |
+| P0-10 | TODO |
 
 ## 2026-12-29 — P0-01
 
@@ -126,3 +127,16 @@
 - **過程中的問題**：並行修改紀錄檔時曾誤報未能回滾，已加入寫入標記修正；一次批次修改因比對次數不符中止，其餘部分補做。
 - **限制**：回滾無法處理斷電造成的檔案系統層級損毀；強制終止後的 lock 需手動刪除；原模組下載器不使用交易紀錄與 lock。
 - **下一步**：人工確認後開始 P0-08。需先確認 Launcher 設定檔格式。
+
+## 2026-12-29 — P0-08 Launcher 整合
+
+- **修改檔案**：新增 `services/launcher_manager.py`、`tests/unit/test_launcher.py`；修改 `install_transaction.py`（`replace`、`commit_profile`）、`cli/install.py`、README、README_EN、設計文件。
+- **原因**：安全新增可用安裝設定，不覆蓋既有 profile。
+- **本機唯讀查看**（經使用者同意）：profile 設定檔結構（值已遮蔽）、Launcher 套件的執行檔名稱。未讀帳號或憑證檔。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 247 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 在真實設定檔的複本上（暫存目錄）：完整安裝並新增 profile；移除新增項後與原檔逐位元組相同；真實檔案雜湊未變。暫存資料已刪除。
+- **過程中的失敗**：首次往返比對不相同（原檔以 `\uXXXX` 跳脫中文），修正後通過。
+- **未驗證**：官方 Launcher 是否顯示此設定並能啟動遊戲（需使用者操作與合法登入）；Launcher 開啟時的程序偵測；macOS/Linux。
+- **下一步**：P0-10 QA 與真人啟動驗收（需另行核准）。
