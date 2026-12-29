@@ -1,0 +1,212 @@
+"""Minecraft 版本：建立安裝計畫、檢查既有檔案、下載。"""
+
+from __future__ import annotations
+
+import platform
+import re
+import shutil
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Callable
+
+import requests
+
+from ..core.exceptions import InstallError
+from ..infrastructure.checksum import find_mismatch
+from ..infrastructure.download_manager import download_file
+from ..infrastructure.filesystem import safe_join
+from ..infrastructure.http_client import secure
+from ..models.install import FileTask, InstallPlan
+from ..providers import mojang
+
+WORKERS = 8
+
+
+def new_session() -> requests.Session:
+    session = secure(requests.Session())
+    session.headers["User-Agent"] = mojang.USER_AGENT
+    return session
+
+
+def current_platform() -> tuple[str, str, str]:
+    """回傳 (os 名稱, 架構, os 版本)，名稱依版本 JSON 的寫法。"""
+    names = {"win32": "windows", "darwin": "osx", "linux": "linux"}
+    machines = {
+        "amd64": "x86_64", "x86_64": "x86_64", "x86": "x86", "i386": "x86",
+        "i686": "x86", "arm64": "arm64", "aarch64": "arm64",
+    }
+    machine = platform.machine().lower()
+    if sys.platform not in names or machine not in machines:
+        raise InstallError(f"不支援的平台：{sys.platform} / {machine or '未知'}")
+    os_version = platform.mac_ver()[0] if sys.platform == "darwin" else platform.version()
+    return names[sys.platform], machines[machine], os_version
+
+
+def rules_allow(rules: list[dict[str, Any]] | None, target: tuple[str, str, str]) -> bool:
+    """依 Mojang rules 判斷是否需要；最後一條符合的規則生效。"""
+    if not rules:
+        return True
+    os_name, arch, os_version = target
+    allowed = False
+    for rule in rules:
+        condition = rule.get("os", {})
+        if (
+            condition.get("name", os_name) != os_name
+            or condition.get("arch", arch) != arch
+            or ("version" in condition and not re.search(condition["version"], os_version))
+            # 沒有啟用任何 feature，要求 feature 為真的規則不適用。
+            or any(rule.get("features", {}).values())
+        ):
+            continue
+        allowed = rule.get("action") == "allow"
+    return allowed
+
+
+def _task(path: str, info: dict[str, Any], kind: str) -> FileTask:
+    return FileTask(path, info["url"], info["sha1"], info.get("size"), kind)
+
+
+def _library_tasks(data: dict[str, Any], target: tuple[str, str, str]) -> list[FileTask]:
+    tasks = []
+    for library in data["libraries"]:
+        if not rules_allow(library.get("rules"), target):
+            continue
+        downloads = library.get("downloads", {})
+        found = []
+        if "artifact" in downloads:
+            found.append(downloads["artifact"])
+        classifier = library.get("natives", {}).get(target[0])
+        if classifier:  # 1.18 以前的 natives 寫法
+            classifier = classifier.replace("${arch}", "32" if target[1] == "x86" else "64")
+            found.append(downloads["classifiers"][classifier])
+        if not found and "natives" not in library:
+            raise InstallError(f"函式庫沒有下載資訊：{library.get('name')}")
+        tasks += [_task(f"libraries/{item['path']}", item, "libraries") for item in found]
+    return tasks
+
+
+def build_plan(
+    session: requests.Session,
+    version: str,
+    target: tuple[str, str, str] | None = None,
+) -> InstallPlan:
+    """向官方查詢指定版本，列出需要的所有檔案。不寫入任何東西。"""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+ -]*", version) or ".." in version:
+        raise InstallError(f"版本名稱格式不正確：{version!r}")
+    target = target or current_platform()
+    entry = mojang.find_version(session, version)
+
+    try:
+        data = mojang.fetch_json(session, entry["url"], entry["sha1"])
+        index_info = data["assetIndex"]
+        index = mojang.fetch_json(session, index_info["url"], index_info["sha1"])
+
+        tasks = []
+        for item in index["objects"].values():
+            digest = item["hash"]
+            if not re.fullmatch(r"[0-9a-f]{40}", digest):
+                raise InstallError(f"asset 雜湊格式異常：{digest!r}")
+            tasks.append(FileTask(
+                f"assets/objects/{digest[:2]}/{digest}",
+                f"{mojang.ASSET_URL}/{digest[:2]}/{digest}",
+                digest, item["size"], "assets",
+            ))
+        tasks += _library_tasks(data, target)
+        logging_file = data.get("logging", {}).get("client", {}).get("file")
+        if logging_file:
+            tasks.append(_task(f"assets/log_configs/{logging_file['id']}", logging_file, "logging"))
+        tasks.append(_task(f"assets/indexes/{index_info['id']}.json", index_info, "assets"))
+
+        final = [
+            _task(f"versions/{version}/{version}.jar", data["downloads"]["client"], "client"),
+            FileTask(f"versions/{version}/{version}.json", entry["url"], entry["sha1"],
+                     None, "version"),
+        ]
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise InstallError(f"版本資料格式異常：{exc!r}") from exc
+
+    unique: dict[str, FileTask] = {}
+    for task in tasks:
+        if unique.setdefault(task.path, task).sha1 != task.sha1:
+            raise InstallError(f"同一路徑有不同內容：{task.path}")
+
+    java = data.get("javaVersion", {}).get("majorVersion")
+    return InstallPlan(version, java, list(unique.values()), final)
+
+
+def _file_info(task: FileTask) -> dict[str, Any]:
+    return {"url": task.url, "size": task.size, "hashes": {"sha1": task.sha1}}
+
+
+def inspect(plan: InstallPlan, root: Path) -> tuple[list[FileTask], list[str]]:
+    """比對目標目錄，回傳 (缺少的檔案, 內容不符的既有檔案)。不寫入任何東西。"""
+    missing, conflicts = [], []
+    for task in plan.tasks + plan.final:
+        try:
+            path = safe_join(root, task.path)
+        except ValueError as exc:
+            raise InstallError(str(exc)) from exc
+        if not path.exists():
+            missing.append(task)
+        elif not path.is_file() or find_mismatch(path, _file_info(task), path.name):
+            conflicts.append(task.path)
+    return missing, conflicts
+
+
+def check_disk_space(root: Path, needed: int) -> None:
+    probe = root.resolve()
+    while not probe.exists():
+        probe = probe.parent
+    free = shutil.disk_usage(probe).free
+    if needed > free:
+        raise InstallError(f"磁碟空間不足：需要 {needed:,} bytes，可用 {free:,} bytes。")
+
+
+def install(
+    plan: InstallPlan,
+    root: Path,
+    progress: Callable[[int, int], None] = lambda done, total: None,
+    session_factory: Callable[[], requests.Session] | None = None,
+) -> int:
+    """
+    下載缺少的檔案，回傳下載數量。
+    既有檔案不覆蓋；有任何一個內容不符就在下載前停止。
+    中途失敗時，已驗證完成的檔案會保留，重新執行即可接續。
+    """
+    missing, conflicts = inspect(plan, root)
+    if conflicts:
+        shown = "\n".join(f"  - {path}" for path in conflicts[:10])
+        raise InstallError(
+            f"有 {len(conflicts)} 個既有檔案與官方內容不符，未下載任何檔案：\n{shown}"
+        )
+    check_disk_space(root, sum(task.size or 0 for task in missing))
+
+    local = threading.local()
+
+    def fetch(task: FileTask) -> None:
+        if not hasattr(local, "session"):
+            local.session = (session_factory or new_session)()
+        download_file(_file_info(task), safe_join(root, task.path), local.session)
+
+    final = set(plan.final)
+    done = 0
+    with ThreadPoolExecutor(WORKERS) as pool:
+        futures = [pool.submit(fetch, task) for task in missing if task not in final]
+        try:
+            for future in as_completed(futures):
+                future.result()
+                done += 1
+                progress(done, len(missing))
+        except BaseException:
+            for future in futures:
+                future.cancel()
+            raise
+
+    for task in plan.final:  # 依序：client jar，最後是版本 JSON
+        if task in missing:
+            fetch(task)
+            done += 1
+            progress(done, len(missing))
+    return done

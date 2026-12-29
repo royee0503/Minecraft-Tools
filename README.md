@@ -69,38 +69,43 @@ python vanillatweaks_downloader.py
 離開虛擬環境可輸入 `deactivate`。下次重新開啟終端機時，進入專案資料夾並再次執行啟用指令即可。
 執行後依照畫面提示輸入 Minecraft 版本即可。兩支程式都可以隨時取消：模組下載器輸入 `q` 或按 Ctrl+C；材質包下載器按 Q（Windows 終端機會立刻取消，其他環境請輸入 `q` 再按 Enter）。
 
+### 下載官方遊戲檔案（開發中）
+
+`mctools install` 會從 Mojang 官方來源下載指定版本的 client、libraries 與 assets。目前**只下載檔案**，不安裝 Fabric，也不會新增官方 Launcher 的安裝設定。
+
+```powershell
+python -m pip install -e .
+mctools install 26.4.1 --dir D:\mc-test --dry-run   # 只列出計畫，不寫入
+mctools install 26.4.1 --dir D:\mc-test
+```
+
+- `--dir` 為必填。建議使用獨立的測試目錄。
+- 每個檔案都驗證 SHA-1。既有檔案內容不符時會停止，不覆蓋也不刪除。
+- 中途失敗時，重新執行即可接續。
+- 所有下載僅接受 HTTPS。
+
 ### 安全原則
 
 - 兩支程式都只會新增檔案，絕不覆蓋或刪除你現有的檔案（只會清除自己產生的 `.part` 暫存檔）。
-- 模組下載器：下載後會驗證檔案大小與雜湊值（hash，優先用 SHA-512，沒有時用 SHA-1）。沒有雜湊值的檔案不會下載，驗證失敗的檔案不會保留。同名檔案已存在時會直接略過。模組出新版時，若舊版 jar 仍在資料夾中，只會提醒你手動移除，不會自動刪除。
+- 模組下載器：下載後會驗證檔案大小與雜湊值（hash，優先用 SHA-512，沒有時用 SHA-1）。沒有雜湊值的檔案不會下載，驗證失敗的檔案不會保留。同名檔案已存在時會先驗證大小與雜湊：相符才略過，不符會回報錯誤，但不覆蓋也不刪除。下載遇到逾時、連線中斷、伺服器錯誤或 429 時最多嘗試 3 次。模組出新版時，若舊版 jar 仍在資料夾中，只會提醒你手動移除，不會自動刪除。
 - 材質包下載器：先下載成暫存檔，確認是有效的 ZIP 才存成正式檔案；檔名重複時會自動加上 (1)、(2)。下載完成後會讀取 ZIP 內的 `Selected Packs.txt`，檢查送出的材質包是否都有打包進去。
 
-### 程式結構（由上往下閱讀）
+### 程式結構
 
-#### `modrinth_downloader.py`
+```text
+modrinth_downloader.py        模組下載器入口
+vanillatweaks_downloader.py   材質包下載器入口
+src/minecraft_tools/
+├── cli/             互動介面與畫面輸出
+├── core/            設定檔讀取、錯誤類別
+├── services/        模組下載流程、installed.json、材質包清單與版本對應
+├── providers/       Modrinth API、Vanilla Tweaks 網站
+├── infrastructure/  下載、雜湊驗證、檔案路徑
+└── models/          資料結構
+tests/               單元與整合測試（不連網路）
+```
 
-1. 設定與常數
-2. 資料結構（`Config` / `ModResult`）
-3. 載入設定檔
-4. Modrinth API
-5. 選擇版本與檔案
-6. 下載與驗證
-7. 已安裝模組清單（`installed.json`）
-8. 處理單一模組
-9. 報告
-10. 主程式
-
-#### `vanillatweaks_downloader.py`
-
-1. 基本設定（含兩份材質包清單）
-2. 自訂錯誤類別
-3. 輸入並檢查版本
-4. 取得分類資料
-5. 請網站產生 ZIP
-6. 下載 ZIP
-7. 檢查 ZIP 內容
-8. 主程式
-9. 程式進入點
+執行測試：`python -m pip install -e ".[dev]"` 後執行 `python -m pytest`。
 
 ### 檔案說明
 
@@ -147,7 +152,7 @@ python vanillatweaks_downloader.py
 - 依版本自動選用材質包清單：26.x 以後使用 `PACKS_26_3`（125 個），1.21 及更舊使用 `PACKS_1_21_11`（122 個）。兩份清單分別取自 TaurusTweaks 26.3 與 1.21.11 材質包 ZIP 內的 `Selected Packs.txt`。
 - 某個版本網站還沒有的材質包會列為「尚未更新」，不算錯誤。
 - 檔案儲存為 `~/Downloads/VanillaTweaks_MC<輸入的版本>.zip`。
-- 想增減材質包，直接修改檔案中的清單即可（名稱要用網站內部名稱，例如 `NoFog`）。
+- 想增減材質包，直接修改 `src/minecraft_tools/services/resourcepack_manager.py` 中的清單即可（名稱要用網站內部名稱，例如 `NoFog`）。
 
 ### 注意事項
 

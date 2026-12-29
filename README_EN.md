@@ -67,38 +67,43 @@ python vanillatweaks_downloader.py
 To leave the virtual environment, run `deactivate`. When you open a new terminal later, navigate to the project directory and run the activation command again.
 Follow the on-screen prompt to enter a Minecraft version. Both programs can be cancelled at any time: for the mod downloader, enter `q` or press Ctrl+C; for the resource pack downloader, press Q (it cancels immediately in a Windows terminal; elsewhere, enter `q` and press Enter).
 
+### Download Official Game Files (in development)
+
+`mctools install` downloads the client, libraries and assets of a given version from Mojang's official sources. For now it **only downloads files**: it does not install Fabric or add a profile to the official Launcher.
+
+```powershell
+python -m pip install -e .
+mctools install 26.4.1 --dir D:\mc-test --dry-run   # show the plan, write nothing
+mctools install 26.4.1 --dir D:\mc-test
+```
+
+- `--dir` is required. A separate test directory is recommended.
+- Every file is verified with SHA-1. If an existing file differs, the command stops without overwriting or deleting it.
+- After a failure, run the command again to resume.
+- Only HTTPS downloads are accepted.
+
 ### Safety Principles
 
 - Both programs only add new files. They never overwrite or delete your existing files (they only clean up their own `.part` temporary files).
-- Mod downloader: Verifies file size and hash after downloading (SHA-512 preferred, SHA-1 as a fallback). Files without a hash are not downloaded, and files that fail verification are not retained. If a file with the same name already exists, it is skipped. When a mod has a newer version and the old jar is still in the folder, the program only reminds you to remove it manually and never deletes it automatically.
+- Mod downloader: Verifies file size and hash after downloading (SHA-512 preferred, SHA-1 as a fallback). Files without a hash are not downloaded, and files that fail verification are not retained. If a file with the same name already exists, its size and hash are checked: it is skipped only if they match, otherwise an error is reported and the file is neither overwritten nor deleted. Downloads are attempted up to 3 times on timeouts, dropped connections, server errors and 429. When a mod has a newer version and the old jar is still in the folder, the program only reminds you to remove it manually and never deletes it automatically.
 - Resource pack downloader: Downloads to a temporary file first, and only saves it as the final file once it is confirmed to be a valid ZIP. If the file name is taken, it adds (1), (2), and so on. After downloading, it reads `Selected Packs.txt` inside the ZIP to check that every requested pack was included.
 
-### Code Structure (Read from Top to Bottom)
+### Code Structure
 
-#### `modrinth_downloader.py`
+```text
+modrinth_downloader.py        Mod downloader entry point
+vanillatweaks_downloader.py   Resource pack downloader entry point
+src/minecraft_tools/
+├── cli/             Interactive interface and console output
+├── core/            Configuration loading, error classes
+├── services/        Mod download flow, installed.json, pack lists and version mapping
+├── providers/       Modrinth API, Vanilla Tweaks website
+├── infrastructure/  Downloads, hash verification, file paths
+└── models/          Data structures
+tests/               Unit and integration tests (no network)
+```
 
-1. Configuration and Constants
-2. Data Structures (`Config` / `ModResult`)
-3. Load Configuration File
-4. Modrinth API
-5. Select Versions and Files
-6. Download and Verification
-7. Installed Mods List (`installed.json`)
-8. Process Individual Mods
-9. Report
-10. Main Program
-
-#### `vanillatweaks_downloader.py`
-
-1. Basic Settings (including the two resource pack lists)
-2. Custom Error Classes
-3. Enter and Check the Version
-4. Get Category Data
-5. Ask the Site to Generate the ZIP
-6. Download the ZIP
-7. Check the ZIP Contents
-8. Main Program
-9. Program Entry Point
+To run the tests: `python -m pip install -e ".[dev]"`, then `python -m pytest`.
 
 ### File Descriptions
 
@@ -145,7 +150,7 @@ The main program for automatically downloading resource packs. It asks the Vanil
 - The pack list is chosen by version: 26.x and later use `PACKS_26_3` (125 packs), and 1.21 and earlier use `PACKS_1_21_11` (122 packs). The two lists come from `Selected Packs.txt` inside the TaurusTweaks 26.3 and 1.21.11 resource pack ZIPs.
 - Packs the website does not yet have for a given version are reported as "not updated yet" and are not treated as errors.
 - The file is saved as `~/Downloads/VanillaTweaks_MC<the version you entered>.zip`.
-- To add or remove packs, edit the lists in the file (use the website's internal names, such as `NoFog`).
+- To add or remove packs, edit the lists in `src/minecraft_tools/services/resourcepack_manager.py` (use the website's internal names, such as `NoFog`).
 
 ### Notes
 

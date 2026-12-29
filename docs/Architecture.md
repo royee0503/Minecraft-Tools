@@ -1,0 +1,84 @@
+# 架構設計（P0）
+
+狀態：草案，待人工核准。基準：`a67a3403d558886e41dd929bf9e00394e3336871`
+
+## 1. 分層與依賴方向
+
+```text
+根目錄腳本（相容入口） / mctools
+  → cli → core.orchestrator → services → providers → infrastructure
+                                       → infrastructure
+models：各層可引用，本身不依賴其他層
+```
+
+- providers 只處理 API 請求與回應解析，HTTP 一律經 `infrastructure.http_client`。
+- infrastructure 不認識 Minecraft、Modrinth 等概念。
+- 依賴單向，不得反向匯入。
+
+## 2. 模組配置
+
+```text
+src/minecraft_tools/
+  cli/        mods.py, resourcepacks.py, install.py
+  core/       orchestrator.py, config.py, exceptions.py
+  providers/  mojang.py, fabric.py, modrinth.py, vanillatweaks.py
+  services/   version_manager.py, loader_manager.py, mod_manager.py,
+              resourcepack_manager.py, dependency_resolver.py, launcher_manager.py
+  infrastructure/  http_client.py, download_manager.py, filesystem.py,
+                   checksum.py, backup_manager.py
+  models/
+```
+
+`vanillatweaks.py`、`resourcepack_manager.py` 是計畫 §5 目標樹以外的新增項目，用來保留既有材質包功能。檔案只在有內容要放時建立：`orchestrator.py`、`cli/install.py` 等尚未建立。重試規則在 `http_client.py`，雜湊驗證在 `checksum.py`（P0-03）。
+
+## 3. 相容性約束
+
+1. `python modrinth_downloader.py`、`python vanillatweaks_downloader.py` 保留可用，且**不需要先 `pip install` 本專案**（腳本自行把 `src/` 加入 `sys.path`）。
+2. `mods.json` 維持放在 repo 根目錄，欄位與預設值不變。路徑由相容入口傳入，不從套件安裝位置推算。
+3. `installed.json` 格式維持 `{專案: 檔名字串}`。舊版程式讀到非字串的值會回報錯誤，因此新資訊一律寫到另一個檔案。
+4. `download_report.json` 欄位、下載資料夾配置、結束碼（個別模組失敗仍回傳 0）、中文訊息維持不變。
+5. 材質包清單與 `DEFAULT_VERSION` 原樣保留。
+
+## 4. 技術選擇（需核准）
+
+| 項目 | 計畫建議 | 本設計建議 | 理由 |
+|---|---|---|---|
+| HTTP | HTTPX | 沿用 `requests` | 既有依賴，P0 不需要非同步 |
+| CLI | Typer | 標準函式庫 `argparse` | P0 只有少量指令，不增加依賴 |
+| 資料模型 | Pydantic | `dataclass` + 明確驗證 | 沿用現有寫法 |
+| Python | 未指定 | `>=3.9` | 維持 README 宣告；3.9 尚未實測 |
+| 測試 | pytest | pytest | 僅開發依賴 |
+| Lint | Ruff | Ruff（P0-02 加入） | 僅開發依賴 |
+| 環境 | uv | `pyproject.toml`，venv 與 uv 皆可 | 不改變 README 現有流程 |
+
+## 5. 下載管理（P0-03）
+
+- 連線與讀取逾時；連線錯誤、逾時、5xx、429 最多嘗試 3 次。
+- 429 讀 `Retry-After`（秒數或 HTTP 日期），沒有時讀 `X-Ratelimit-Reset`；超過 60 秒直接失敗。
+- 傳輸中斷、大小或雜湊不符也會重試；403、404 與磁碟錯誤不重試。
+- 同目錄的唯一暫存檔 → 驗證大小與雜湊 → 不覆蓋的原子發布（目標已存在即失敗）。Windows 上 `os.rename` 目標存在時會失敗；其他平台用 `os.link`。實作時需以測試確認。
+- 既有檔案：雜湊相符才算「已安裝」；不符則回報，不覆蓋、不刪除。
+
+## 6. 安裝流程（P0-04～P0-09）
+
+```text
+驗證輸入 → 解析版本與相依性 → 產生 InstallPlan →（--dry-run 到此結束）
+→ 檢查磁碟、路徑、Launcher 狀態 → 下載到暫存區 → 驗證 → 安裝 → 備份並更新 profile → 寫紀錄
+```
+
+- **目錄**：版本、libraries、assets 放在指定的 Minecraft 目錄；每個 profile 用獨立 `gameDir` 放 mods。
+- **交易紀錄**：另存 journal，記錄本次新建的檔案與備份。失敗時只移除本次新建者。
+- **版本資料**：Mojang manifest 與版本 JSON 提供 `sha1`、`size`；libraries 依 `rules` 過濾（含舊版 `natives`/`classifiers`）；assets 依 index 的 `hash`。natives 只下載，解壓由官方 Launcher 處理。
+- **寫入順序**：assets、libraries 先行（8 個執行緒），client jar 與版本 JSON 最後寫入。下載前先比對所有既有檔案，任一不符即停止。
+- **目標目錄**：`--dir` 必填，沒有預設值，避免誤寫真實 `.minecraft`。
+- **Fabric**：Meta API 的 profile JSON。`fabric-loader` 在 26.4.1 的 profile 中沒有雜湊，改取 Maven 的 `.sha512`（2026-12-29 實測 HTTP 200）。此值與 jar 來自同一伺服器，只能防傳輸損毀。
+- **Java**：需求版本取自版本 JSON（26.4.1 為 25）。runtime 由官方 Launcher 管理。
+
+## 7. 安全
+
+路徑一律解析後確認仍在允許的根目錄內；只接受 HTTPS（含重新導向）；不處理帳號與 Token；JSON 更新保留未知欄位並採原子寫入。
+
+## 8. 待確認事項
+
+- Launcher profile 格式尚未查到官方規格。P0-08 動工前須確認實際使用的檔案與欄位，未確認前不寫入。
+- Minecraft EULA 與使用指南頁面本次逾時未讀到。

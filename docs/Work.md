@@ -1,0 +1,73 @@
+# 施工紀錄
+
+狀態：TODO / IN PROGRESS / PASS / FAIL / BLOCKED
+
+| 任務 | 狀態 |
+|---|---|
+| P0-01 勘查與設計 | PASS（2026-12-29 核准） |
+| P0-02 核心模組化 | PASS（2026-12-29 確認） |
+| P0-03 統一下載管理 | PASS（2026-12-29 確認） |
+| P0-04 Minecraft 版本管理 | PASS（待人工確認） |
+| P0-05 ～ P0-10 | TODO |
+
+## 2026-12-29 — P0-01
+
+- **修改檔案**：新增 `docs/`（Architecture、Gap_Analysis、Integration_Matrix、plan、Work，並複製需求計畫）、`tests/`（conftest、unit 2 檔、integration 1 檔）。產品原始碼未修改。
+- **原因**：建立設計文件與重構前的回歸基準。
+- **基準**：`a67a3403d558886e41dd929bf9e00394e3336871`，分支 `refactor/p0-core`。
+- **環境**：Windows 11、Python 3.12.10、pytest 9.2.0、requests 2.34.2（`.venv`）。
+- **指令**：`.venv\Scripts\python -m pytest -q -p no:cacheprovider -rfEs`
+- **結果**：75 PASS / 0 FAIL / 0 SKIP。首次執行因測試輔助類別的序列化錯誤而收集失敗，修正 `conftest.py` 後通過。
+- **未執行**：Ruff（未安裝）、真實網路下載、Python 3.9、真人啟動驗收。
+- **公開 API 查詢**（唯讀）：Mojang manifest 最新版 26.4.1；Fabric Loader 0.20.1；Fabric API 0.170.1+26.4.1。
+- **風險**：見 `Gap_Analysis.md`。Launcher 格式與 Minecraft EULA 尚未查證。
+- **下一步**：等待人工核准後開始 P0-02。
+
+## 2026-12-29 — P0-02 核心模組化
+
+- **修改檔案**：新增 `src/minecraft_tools/`、`pyproject.toml`、`tests/unit/test_layering.py`；兩支根腳本改為薄入口；README、README_EN 的程式結構段落；`Architecture.md`、`Integration_Matrix.md`。
+- **原因**：分層模組化，行為不變。
+- **方法**：依 AST 從 `main` 原始碼逐段搬移。與原始定義比對（忽略格式與註解）：md 40/46、vt 33/37 相同。
+- **差異**：`load_config`、`run` 改由參數取得 mods.json 路徑；`download_file` 傳入 session；`download_file`、`download_zip` 改丟 `DownloadError`（訊息不變）；兩個例外類別移除多餘的 `pass`；`BASE_DIR`、`CONFIG_PATH` 移到根腳本；vt 重複的 `CHUNK_SIZE` 合併；匯入排序由 Ruff 調整。
+- **測試調整**：匯入與 patch 目標改指向新模組；下載失敗的預期例外改為 `DownloadError`；`test_config_path_is_next_to_script` 改為檢查根腳本傳入的路徑；斷言未放寬。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 / pytest 9.2.0 與 3.9.25 / pytest 8.4.2 各 80 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。`git diff --check`：通過。
+  - 系統 Python、不安裝本專案、從其他目錄執行兩支腳本並輸入 `q`：皆 exit 0（含唯讀 GET）。
+- **過程中的失敗**：搬移腳本首次因屬性賦值中止（未寫檔）；測試改寫漏一處；3.9 上一項測試的 patch 方式不相容。皆已修正。
+- **未執行**：真實檔案下載、真人啟動驗收。
+- **風險**：腳本不能再單獨複製到別處執行，也不能整段貼進 Jupyter cell（需 `%run`）。D1～D3 尚未修正。
+- **下一步**：人工確認後開始 P0-03。
+
+## 2026-12-29 — P0-03 統一下載管理
+
+- **修改檔案**：新增 `infrastructure/http_client.py`、`checksum.py`、`tests/unit/test_downloads.py`；改寫 `download_manager.py`、`filesystem.py`；修改 `providers/modrinth.py`、`providers/vanillatweaks.py`、`services/mod_manager.py`、README、README_EN、設計文件。
+- **原因**：所有請求套用相同的逾時、重試、429 規則；下載驗證後原子發布；修正 D2。
+- **行為改變**：
+  - 檔案下載與 Vanilla Tweaks 請求現在會重試（最多 3 次，含打包用的 POST）。
+  - 429 優先讀 `Retry-After`。
+  - 既有同名 jar 驗證大小與雜湊；不符時列為錯誤、保留原檔、不寫入 `installed.json`。
+  - 暫存檔名改為唯一值。程式被強制終止時可能留下 `.part` 檔，不會自動刪除，也不影響下次下載。
+- **刻意修改的測試**：`test_existing_file_skipped_without_verification` 改為驗證新行為；下載失敗案例改為提供 3 次回應；寫入失敗案例改在發布階段注入；依賴提醒案例的既有檔案改為內容相符。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 109 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`、`git diff --check`：通過。
+  - 實際下載（暫存目錄）：AppleSkin 26.3 下載、重跑略過、截斷後回報錯誤並保留原檔；Vanilla Tweaks 單一材質包下載成功。
+- **過程中的失敗**：兩個檔案首次寫入被工具擋下，導致 16 項測試失敗，補寫後通過；實測發現既有檔案的錯誤訊息用詞不當，已修正。
+- **未驗證**：Linux/macOS 的硬連結發布路徑（僅測了函式，未在該系統執行）；真實伺服器的 429 與斷線情境（僅 mock）。
+- **尚未處理**：下載網址未強制 HTTPS；`request_zip` 未檢查回傳的 link 格式。兩者都不在 P0-03 範圍，需排入 P0-10 前處理。
+- **下一步**：人工確認後開始 P0-04。
+
+## 2026-12-29 — P0-04 Minecraft 版本管理（含 HTTPS 限制）
+
+- **修改檔案**：新增 `providers/mojang.py`、`services/version_manager.py`、`models/install.py`、`cli/install.py`、`__main__.py`、`tests/fixtures/`、`tests/unit/test_version_manager.py`、`tests/unit/test_https.py`、`tests/integration/test_install_cli.py`；修改 `http_client.py`、`download_manager.py`、`filesystem.py`、`exceptions.py`、`providers/modrinth.py`、`providers/vanillatweaks.py`、`cli/resourcepacks.py`、`pyproject.toml`、README、README_EN、`Architecture.md`。
+- **原因**：以官方 manifest 下載指定版本的遊戲檔案；限制 HTTPS。
+- **行為改變**：拒絕 `http://`（含重新導向）；Vanilla Tweaks 回傳的下載連結必須是網站內路徑；新增 `mctools install`。
+- **測試調整**：兩個 ZIP 下載測試的假網址由 `x` 改為 `https://x`；斷言未改。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 148 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`、`git diff --check`：通過。
+  - 實際下載 26.4.1 到暫存目錄：dry-run 未寫入；下載 5483 個檔案（618 MB，約 92 秒）全部通過 SHA-1；重跑下載 0 個（約 11 秒）；無 `.part` 殘留。暫存資料已刪除。
+- **未驗證**：下載結果能否啟動遊戲（需 P0-08 與真人驗收）；舊版本的實際下載（僅 mock 與 JSON 結構查閱）；Linux/macOS。
+- **已知限制**：版本 JSON 在 manifest 中沒有提供大小；pre-1.7 的 virtual assets 由 Launcher 重建；中途失敗保留已下載檔案，完整回滾屬 P0-09。
+- **下一步**：人工確認後開始 P0-05。
