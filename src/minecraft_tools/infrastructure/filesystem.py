@@ -83,3 +83,14 @@ def write_new(path: Path, content: bytes) -> None:
         publish(temp_path, path)
     finally:
         temp_path.unlink(missing_ok=True)
+
+
+def replace_file(path: Path, content: bytes) -> None:
+    """經暫存檔原子地寫入；用於本程式自己維護、需要更新的紀錄檔。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.part")
+    try:
+        temp_path.write_bytes(content)
+        os.replace(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)

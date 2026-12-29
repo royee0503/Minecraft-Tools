@@ -8,8 +8,10 @@
 | P0-02 核心模組化 | PASS（2026-12-29 確認） |
 | P0-03 統一下載管理 | PASS（2026-12-29 確認） |
 | P0-04 Minecraft 版本管理 | PASS（2026-12-29 確認） |
-| P0-05 Fabric Loader | PASS（待人工確認） |
-| P0-06 ～ P0-10 | TODO |
+| P0-05 Fabric Loader | PASS（2026-12-29 確認） |
+| P0-07 相依性解析 | PASS（2026-12-29 確認） |
+| P0-06 Fabric API | PASS（待人工確認） |
+| P0-08 ～ P0-10 | TODO |
 
 ## 2026-12-29 — P0-01
 
@@ -84,3 +86,28 @@
   - 實際下載到暫存目錄：26.4.1 + Loader 0.20.1 共 5491 個檔案通過；重跑新增 0 個；1.21.1 dry-run 通過（Java 21）；1.13.2 回報不支援。暫存資料已刪除。
 - **未驗證**：遊戲能否以此設定啟動（需 P0-08 與真人驗收）；1.21.1 的實際下載。
 - **下一步**：人工確認後開始 P0-07（依 `plan.md`，排在 P0-06 前）。
+
+## 2026-12-29 — P0-07 相依性解析
+
+- **修改檔案**：新增 `services/dependency_resolver.py`、`tests/unit/test_dependency_resolver.py`；修改 `models/mods.py`、`core/exceptions.py`、`providers/modrinth.py`（`get_version`）、設計文件。
+- **原因**：必要相依性、版本限制、循環、衝突、去重。
+- **行為**：只查詢不下載；尚未接上任何指令（P0-06 接上）。現有模組下載器仍只提醒相依性，行為不變。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 193 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 真實 Modrinth 查詢：minihud 26.3 解析出 MaLiLib；libIPN 1.21.1 解析出 Fabric API；modmenu 26.4.1 正確回報無正式版。
+- **未驗證**：真實資料中的指定版本衝突與 incompatible（僅 mock）。
+- **待辦**：專案名稱可能含 emoji，P0-06 輸出時需避免非 UTF-8 終端機出現編碼錯誤。
+- **下一步**：人工確認後開始 P0-06。
+
+## 2026-12-29 — P0-06 Fabric API
+
+- **修改檔案**：`services/mod_manager.py`、`services/version_manager.py`、`models/install.py`、`infrastructure/filesystem.py`、`cli/install.py`、README、README_EN、設計文件；新增 `tests/fixtures/modrinth.py`、`tests/unit/test_fabric_api.py`，修改 CLI 整合測試。
+- **原因**：依 Minecraft 版本與 Fabric 查詢相容的 Fabric API 並下載。
+- **行為**：`--loader fabric` 預設安裝 Fabric API（`--no-fabric-api` 關閉）到 `instances/<profile>/mods/`；沒有相容正式版時整個安裝停止；舊版 jar 仍在時停止，不自動刪除；輸出遇到終端機不支援的字元以替代字元顯示。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 205 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 實際下載到暫存目錄：26.4.1 共 5492 個檔案通過（Fabric API 0.170.1+26.4.1）；重跑新增 0 個；cp950 終端機輸出正常。暫存資料已刪除。
+- **未驗證**：遊戲啟動與 Fabric API 載入（需 P0-08 與真人驗收）。
+- **下一步**：人工確認後開始 P0-09（依 `plan.md`，排在 P0-08 前）。

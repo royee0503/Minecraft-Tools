@@ -21,6 +21,7 @@ from ..infrastructure.filesystem import safe_join, write_new
 from ..infrastructure.http_client import secure
 from ..models.install import Document, FileTask, InstallPlan
 from ..providers import mojang
+from .mod_manager import outdated_mods, record_installed
 
 WORKERS = 8
 
@@ -138,7 +139,8 @@ def build_plan(
 
 
 def _file_info(task: FileTask) -> dict[str, Any]:
-    return {"url": task.url, "size": task.size, "hashes": {"sha1": task.sha1}}
+    hashes = {"sha1": task.sha1, "sha512": task.sha512}
+    return {"url": task.url, "size": task.size, "hashes": hashes}
 
 
 def _same_document(path: Path, content: bytes) -> bool:
@@ -172,7 +174,7 @@ def inspect(plan: InstallPlan, root: Path) -> tuple[list[FileTask | Document], l
                 conflicts.append(item.path)
         elif find_mismatch(path, _file_info(item), path.name):
             conflicts.append(item.path)
-    return missing, conflicts
+    return missing, conflicts + outdated_mods(plan, root)
 
 
 def check_disk_space(root: Path, needed: int) -> None:
@@ -199,7 +201,7 @@ def install(
     if conflicts:
         shown = "\n".join(f"  - {path}" for path in conflicts[:10])
         raise InstallError(
-            f"有 {len(conflicts)} 個既有檔案與官方內容不符，未下載任何檔案：\n{shown}"
+            f"有 {len(conflicts)} 個既有檔案與預期不符或衝突，未下載任何檔案：\n{shown}"
         )
     check_disk_space(root, sum(task.size or 0 for task in missing))
 
@@ -233,4 +235,5 @@ def install(
                 fetch(item)
             done += 1
             progress(done, len(missing))
+    record_installed(plan, root)
     return done

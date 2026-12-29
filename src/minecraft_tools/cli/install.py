@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from ..core.exceptions import DownloadError, InstallError
-from ..services import loader_manager, version_manager
+from ..services import loader_manager, mod_manager, version_manager
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,6 +18,9 @@ def build_parser() -> argparse.ArgumentParser:
     install.add_argument("version", help="Minecraft 版本，例如 26.4.1")
     install.add_argument("--loader", choices=["fabric"], help="同時安裝模組載入器")
     install.add_argument("--loader-version", help="指定 Loader 版本（預設最新穩定版）")
+    install.add_argument(
+        "--no-fabric-api", action="store_true", help="只裝 Loader，不下載 Fabric API",
+    )
     install.add_argument("--dir", required=True, type=Path, help="目標目錄（必填）")
     install.add_argument("--dry-run", action="store_true", help="只列出計畫，不寫入任何檔案")
     return parser
@@ -34,21 +37,29 @@ def run(args: argparse.Namespace) -> int:
     plan = version_manager.build_plan(session, args.version)
     if args.loader:
         plan = loader_manager.add_fabric(session, plan, args.loader_version)
+        if not args.no_fabric_api:
+            plan = mod_manager.add_fabric_api(plan)
     missing, conflicts = version_manager.inspect(plan, root)
 
     counts = Counter(item.kind for item in plan.tasks + plan.final + plan.documents)
     print(f"Minecraft {plan.version} → {root}")
     if plan.loader_version:
         print(f"Fabric Loader {plan.loader_version}")
+    for key, filename in plan.records.items():
+        print(f"模組：{filename}（{key}）")
     print("檔案：" + "、".join(f"{kind} {count}" for kind, count in sorted(counts.items())))
     size = sum(task.size or 0 for task in missing)
     print(f"需下載：{len(missing)} 個，約 {size / 1_000_000:,.1f} MB")
     if plan.java_major:
         print(f"需要 Java {plan.java_major}（由官方 Launcher 管理）")
 
+    extra = mod_manager.extra_jars(plan, root)
+    if extra:
+        print(f"提醒：{plan.mods_dir} 另有 {len(extra)} 個 jar：{'、'.join(extra[:10])}")
+
     if args.dry_run:
         if conflicts:
-            print(f"注意：{len(conflicts)} 個既有檔案內容不符，實際安裝會停止。")
+            print(f"注意：{len(conflicts)} 個衝突，實際安裝會停止。")
             for path in conflicts[:10]:
                 print(f"  - {path}")
         print("（dry-run：未寫入任何檔案）")
@@ -58,10 +69,16 @@ def run(args: argparse.Namespace) -> int:
     print(f"完成：新增 {count} 個檔案，下載內容皆通過雜湊驗證。")
     if plan.loader_version:
         print("注意：尚未新增官方 Launcher 的安裝設定。")
+        if plan.mods_dir:
+            print(f"模組位置：{root / plan.mods_dir}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        # 模組名稱可能含終端機編碼不支援的字元（例如 emoji）。
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.loader_version and not args.loader:

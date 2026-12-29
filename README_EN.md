@@ -69,7 +69,7 @@ Follow the on-screen prompt to enter a Minecraft version. Both programs can be c
 
 ### Download Official Game Files (in development)
 
-`mctools install` downloads the client, libraries and assets of a given version from Mojang's official sources. Add `--loader fabric` to also install Fabric Loader (Fabric API is not included). For now it **only places files**: it does not add a profile to the official Launcher.
+`mctools install` downloads the client, libraries and assets of a given version from Mojang's official sources. Add `--loader fabric` to also install Fabric Loader and a compatible Fabric API (add `--no-fabric-api` to skip Fabric API). For now it **only places files**: it does not add a profile to the official Launcher.
 
 ```powershell
 python -m pip install -e .
@@ -82,6 +82,8 @@ mctools install 26.4.1 --loader fabric --dir D:\mc-test
 - The latest stable Fabric Loader is used unless `--loader-version` is given.
 - Every downloaded file is verified with SHA-1 (for some Fabric libraries the hash comes from the same server, so it only detects corrupted transfers). If an existing file differs, the command stops without overwriting or deleting it.
 - After a failure, run the command again to resume.
+- Mods go to `<dir>\instances\<profile>\mods\`, separate for each version.
+- Only a release of Fabric API compatible with the requested version is used. When a newer one appears, a rerun stops and asks you to remove the old jar, so two versions never sit side by side.
 - Only HTTPS downloads are accepted.
 
 ### Safety Principles

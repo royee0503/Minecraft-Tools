@@ -59,6 +59,13 @@ src/minecraft_tools/
 - 同目錄的唯一暫存檔 → 驗證大小與雜湊 → 不覆蓋的原子發布（目標已存在即失敗）。Windows 上 `os.rename` 目標存在時會失敗；其他平台用 `os.link`。實作時需以測試確認。
 - 既有檔案：雜湊相符才算「已安裝」；不符則回報，不覆蓋、不刪除。
 
+## 相依性解析（P0-07，`services/dependency_resolver.py`）
+
+- 只跟隨 `required`。Modrinth 沒有版本範圍，版本限制來自相依項目的 `version_id` 與目標遊戲版本、Loader、版本類型。
+- 指定版本優先於最新版；不相容或類型不符即失敗，不改用其他版本。
+- 兩個不同的指定版本、`incompatible`、同名檔案視為衝突。循環相依照樣安裝並記錄。
+- 限制：重新解析時沿用先前收集到的指定版本，極端情況下可能回報實際上可避開的衝突（寧可失敗，不裝錯版本）。
+
 ## 6. 安裝流程（P0-04～P0-09）
 
 ```text
@@ -66,7 +73,8 @@ src/minecraft_tools/
 → 檢查磁碟、路徑、Launcher 狀態 → 下載到暫存區 → 驗證 → 安裝 → 備份並更新 profile → 寫紀錄
 ```
 
-- **目錄**：版本、libraries、assets 放在指定的 Minecraft 目錄；每個 profile 用獨立 `gameDir` 放 mods。
+- **目錄**：版本、libraries、assets 放在指定的 Minecraft 目錄；每個 profile 用獨立 `gameDir`（`instances/<profile id>/`）放 mods。P0-08 的 profile 須指向這裡。
+- **Fabric API**：經相依性解析器取得正式版，以 SHA-512 驗證，記入該 mods 資料夾的 `installed.json`。紀錄中的舊版 jar 仍在、或紀錄檔損壞時停止。
 - **交易紀錄**：另存 journal，記錄本次新建的檔案與備份。失敗時只移除本次新建者。
 - **版本資料**：Mojang manifest 與版本 JSON 提供 `sha1`、`size`；libraries 依 `rules` 過濾（含舊版 `natives`/`classifiers`）；assets 依 index 的 `hash`。natives 只下載，解壓由官方 Launcher 處理。
 - **寫入順序**：assets、libraries 先行（8 個執行緒），client jar 與版本 JSON 最後寫入。下載前先比對所有既有檔案，任一不符即停止。

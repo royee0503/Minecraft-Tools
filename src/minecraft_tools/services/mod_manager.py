@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from ..core.exceptions import DownloadError, ModrinthError
+from ..core.exceptions import DownloadError, InstallError, ModrinthError
 from ..infrastructure.checksum import expected_hash, find_mismatch
 from ..infrastructure.download_manager import download_file
+from ..infrastructure.filesystem import replace_file, safe_join
+from ..models.install import FileTask, InstallPlan
 from ..models.mods import (
     RESULT_ERROR,
     RESULT_NOT_UPDATED,
@@ -17,6 +20,7 @@ from ..models.mods import (
     Config,
     ModResult,
 )
+from ..providers import modrinth
 from ..providers.modrinth import (
     SESSION,
     choose_file,
@@ -24,6 +28,7 @@ from ..providers.modrinth import (
     get_project_names,
     get_project_versions,
 )
+from .dependency_resolver import resolve
 
 INSTALLED_FILENAME = "installed.json"
 
@@ -214,3 +219,93 @@ def count_by_result(results: list[ModResult]) -> dict[str, int]:
         counts[r.result] += 1
     counts["total"] = len(results)
     return counts
+
+
+# =========================================================
+# mctools install：Fabric API
+# =========================================================
+
+FABRIC_API = "fabric-api"
+
+
+def add_fabric_api(plan: InstallPlan, source=modrinth) -> InstallPlan:
+    """
+    把相容的 Fabric API（及其必要相依性）加進計畫，只查詢不下載。
+    放在 instances/<版本設定>/mods/，不同版本互不混用。
+    沒有相容的正式版時失敗，不改用其他遊戲版本。
+    """
+    resolution = resolve([FABRIC_API], plan.version, "fabric", source=source)
+    mods_dir = f"instances/fabric-loader-{plan.loader_version}-{plan.version}/mods"
+    tasks, records = list(plan.tasks), {}
+    for mod in resolution.mods:
+        info = mod.file_info
+        # 只取檔名部分，避免 API 回傳的路徑跳到其他資料夾。
+        filename = Path(info["filename"]).name
+        hashes = info.get("hashes") or {}
+        if not filename.lower().endswith(".jar"):
+            raise InstallError(f"主要檔案不是 .jar：{filename}")
+        if not (hashes.get("sha512") or hashes.get("sha1")):
+            raise InstallError(f"{filename} 沒有可用的 SHA-512/SHA-1，為安全起見不下載。")
+        tasks.append(FileTask(
+            f"{mods_dir}/{filename}", info["url"], hashes.get("sha1", ""),
+            info.get("size"), "mod", hashes.get("sha512"),
+        ))
+        records[FABRIC_API if mod.required_by is None else mod.project_id] = filename
+    return replace(plan, tasks=tasks, mods_dir=mods_dir, records=records)
+
+
+def _read_record(folder: Path) -> dict[str, str]:
+    """安裝流程用：紀錄檔損壞時停止，不當成空的覆寫。"""
+    path = folder / INSTALLED_FILENAME
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise InstallError(f"無法讀取 {path}：{exc}") from exc
+    if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
+        raise InstallError(f"{path} 格式不符，未覆寫")
+    return data
+
+
+def _mods_folder(plan: InstallPlan, root: Path) -> Path:
+    try:
+        safe_join(root, f"{plan.mods_dir}/{INSTALLED_FILENAME}")
+        return safe_join(root, plan.mods_dir)
+    except ValueError as exc:
+        raise InstallError(str(exc)) from exc
+
+
+def outdated_mods(plan: InstallPlan, root: Path) -> list[str]:
+    """紀錄中的舊版 jar 仍在資料夾裡時回報；兩個版本並存會讓遊戲無法啟動。"""
+    if not plan.mods_dir:
+        return []
+    folder = _mods_folder(plan, root)
+    installed = _read_record(folder)
+    return [
+        f"{plan.mods_dir}/{installed[key]}（舊版，新版為 {filename}，請手動移除）"
+        for key, filename in plan.records.items()
+        if installed.get(key, filename) != filename
+        and (folder / Path(installed[key]).name).exists()
+    ]
+
+
+def extra_jars(plan: InstallPlan, root: Path) -> list[str]:
+    """資料夾中不屬於這次計畫的 jar。"""
+    if not plan.mods_dir:
+        return []
+    folder = _mods_folder(plan, root)
+    wanted = set(plan.records.values())
+    return sorted(p.name for p in folder.glob("*.jar") if p.name not in wanted)
+
+
+def record_installed(plan: InstallPlan, root: Path) -> None:
+    """安裝成功後更新 installed.json，格式與模組下載器相同，保留其他紀錄。"""
+    if not plan.records:
+        return
+    folder = _mods_folder(plan, root)
+    installed = _read_record(folder)
+    updated = {**installed, **plan.records}
+    if updated != installed:
+        text = json.dumps(updated, ensure_ascii=False, indent=2, sort_keys=True)
+        replace_file(folder / INSTALLED_FILENAME, text.encode("utf-8"))
