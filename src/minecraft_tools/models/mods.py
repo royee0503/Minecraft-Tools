@@ -33,3 +33,20 @@ class ModResult:
     version: str = ""
     filename: str = ""
     warnings: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ResolvedMod:
+    """解析後要安裝的一個模組。"""
+    project_id: str
+    name: str
+    version_id: str
+    version_number: str
+    file_info: dict[str, Any]
+    required_by: str | None = None   # None 表示使用者直接要求
+
+
+@dataclass
+class Resolution:
+    mods: list[ResolvedMod]          # 相依項目排在依賴它的模組之前
+    cycles: list[str] = field(default_factory=list)

@@ -21,3 +21,7 @@ class VersionNotFoundError(VanillaTweaksError):
 
 class InstallError(Exception):
     """遊戲安裝流程中的預期錯誤。"""
+
+
+class DependencyError(InstallError):
+    """相依性無法滿足：缺少、版本衝突或互不相容。"""

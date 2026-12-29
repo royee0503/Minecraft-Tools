@@ -172,3 +172,11 @@ def choose_file(version: dict[str, Any]) -> dict[str, Any] | None:
     if not files:
         return None
     return next((f for f in files if f.get("primary")), files[0])
+
+
+def get_version(version_id: str) -> dict[str, Any]:
+    """以版本 ID 取得單一版本。"""
+    data = api_get(f"/version/{quote(version_id, safe='')}")
+    if not isinstance(data, dict):
+        raise ModrinthError(f"版本 {version_id} 的資料格式不符合預期。")
+    return data
