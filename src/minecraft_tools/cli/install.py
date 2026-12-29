@@ -8,7 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from ..core.exceptions import DownloadError, InstallError
-from ..services import version_manager
+from ..services import loader_manager, version_manager
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -16,6 +16,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     install = commands.add_parser("install", help="下載指定版本的官方遊戲檔案")
     install.add_argument("version", help="Minecraft 版本，例如 26.4.1")
+    install.add_argument("--loader", choices=["fabric"], help="同時安裝模組載入器")
+    install.add_argument("--loader-version", help="指定 Loader 版本（預設最新穩定版）")
     install.add_argument("--dir", required=True, type=Path, help="目標目錄（必填）")
     install.add_argument("--dry-run", action="store_true", help="只列出計畫，不寫入任何檔案")
     return parser
@@ -30,10 +32,14 @@ def run(args: argparse.Namespace) -> int:
     root = args.dir.expanduser()
     session = version_manager.new_session()
     plan = version_manager.build_plan(session, args.version)
+    if args.loader:
+        plan = loader_manager.add_fabric(session, plan, args.loader_version)
     missing, conflicts = version_manager.inspect(plan, root)
 
-    counts = Counter(task.kind for task in plan.tasks + plan.final)
+    counts = Counter(item.kind for item in plan.tasks + plan.final + plan.documents)
     print(f"Minecraft {plan.version} → {root}")
+    if plan.loader_version:
+        print(f"Fabric Loader {plan.loader_version}")
     print("檔案：" + "、".join(f"{kind} {count}" for kind, count in sorted(counts.items())))
     size = sum(task.size or 0 for task in missing)
     print(f"需下載：{len(missing)} 個，約 {size / 1_000_000:,.1f} MB")
@@ -49,12 +55,17 @@ def run(args: argparse.Namespace) -> int:
         return 1 if conflicts else 0
 
     count = version_manager.install(plan, root, _progress)
-    print(f"完成：下載 {count} 個檔案，全部通過雜湊驗證。")
+    print(f"完成：新增 {count} 個檔案，下載內容皆通過雜湊驗證。")
+    if plan.loader_version:
+        print("注意：尚未新增官方 Launcher 的安裝設定。")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.loader_version and not args.loader:
+        parser.error("--loader-version 需要搭配 --loader fabric")
     try:
         return run(args)
     except (InstallError, DownloadError, OSError) as exc:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import platform
 import re
 import shutil
@@ -16,9 +17,9 @@ import requests
 from ..core.exceptions import InstallError
 from ..infrastructure.checksum import find_mismatch
 from ..infrastructure.download_manager import download_file
-from ..infrastructure.filesystem import safe_join
+from ..infrastructure.filesystem import safe_join, write_new
 from ..infrastructure.http_client import secure
-from ..models.install import FileTask, InstallPlan
+from ..models.install import Document, FileTask, InstallPlan
 from ..providers import mojang
 
 WORKERS = 8
@@ -140,18 +141,37 @@ def _file_info(task: FileTask) -> dict[str, Any]:
     return {"url": task.url, "size": task.size, "hashes": {"sha1": task.sha1}}
 
 
-def inspect(plan: InstallPlan, root: Path) -> tuple[list[FileTask], list[str]]:
+def _same_document(path: Path, content: bytes) -> bool:
+    """比對版本設定。releaseTime、time 是伺服器產生的時間，忽略。"""
+    def load(raw: bytes) -> Any:
+        data = json.loads(raw)
+        for key in ("releaseTime", "time"):
+            data.pop(key, None)
+        return data
+
+    try:
+        return load(path.read_bytes()) == load(content)
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def inspect(plan: InstallPlan, root: Path) -> tuple[list[FileTask | Document], list[str]]:
     """比對目標目錄，回傳 (缺少的檔案, 內容不符的既有檔案)。不寫入任何東西。"""
     missing, conflicts = [], []
-    for task in plan.tasks + plan.final:
+    for item in plan.tasks + plan.final + plan.documents:
         try:
-            path = safe_join(root, task.path)
+            path = safe_join(root, item.path)
         except ValueError as exc:
             raise InstallError(str(exc)) from exc
         if not path.exists():
-            missing.append(task)
-        elif not path.is_file() or find_mismatch(path, _file_info(task), path.name):
-            conflicts.append(task.path)
+            missing.append(item)
+        elif not path.is_file():
+            conflicts.append(item.path)
+        elif isinstance(item, Document):
+            if not _same_document(path, item.content):
+                conflicts.append(item.path)
+        elif find_mismatch(path, _file_info(item), path.name):
+            conflicts.append(item.path)
     return missing, conflicts
 
 
@@ -190,7 +210,7 @@ def install(
             local.session = (session_factory or new_session)()
         download_file(_file_info(task), safe_join(root, task.path), local.session)
 
-    final = set(plan.final)
+    final = set(plan.final) | set(plan.documents)
     done = 0
     with ThreadPoolExecutor(WORKERS) as pool:
         futures = [pool.submit(fetch, task) for task in missing if task not in final]
@@ -204,9 +224,13 @@ def install(
                 future.cancel()
             raise
 
-    for task in plan.final:  # 依序：client jar，最後是版本 JSON
-        if task in missing:
-            fetch(task)
+    # 依序：client jar、版本 JSON，最後是 Fabric 版本設定
+    for item in plan.final + plan.documents:
+        if item in missing:
+            if isinstance(item, Document):
+                write_new(safe_join(root, item.path), item.content)
+            else:
+                fetch(item)
             done += 1
             progress(done, len(missing))
     return done

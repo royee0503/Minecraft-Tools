@@ -71,16 +71,18 @@ python vanillatweaks_downloader.py
 
 ### 下載官方遊戲檔案（開發中）
 
-`mctools install` 會從 Mojang 官方來源下載指定版本的 client、libraries 與 assets。目前**只下載檔案**，不安裝 Fabric，也不會新增官方 Launcher 的安裝設定。
+`mctools install` 會從 Mojang 官方來源下載指定版本的 client、libraries 與 assets。加上 `--loader fabric` 會一併安裝 Fabric Loader（不含 Fabric API）。目前**只放置檔案**，不會新增官方 Launcher 的安裝設定。
 
 ```powershell
 python -m pip install -e .
 mctools install 26.4.1 --dir D:\mc-test --dry-run   # 只列出計畫，不寫入
 mctools install 26.4.1 --dir D:\mc-test
+mctools install 26.4.1 --loader fabric --dir D:\mc-test
 ```
 
 - `--dir` 為必填。建議使用獨立的測試目錄。
-- 每個檔案都驗證 SHA-1。既有檔案內容不符時會停止，不覆蓋也不刪除。
+- Fabric Loader 預設取最新穩定版，可用 `--loader-version` 指定。
+- 下載的每個檔案都驗證 SHA-1（部分 Fabric 函式庫的雜湊取自同一伺服器，只能防傳輸損毀）。既有檔案內容不符時會停止，不覆蓋也不刪除。
 - 中途失敗時，重新執行即可接續。
 - 所有下載僅接受 HTTPS。
 

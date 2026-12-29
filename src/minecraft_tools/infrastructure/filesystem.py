@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import uuid
 from pathlib import Path, PurePosixPath
 
 
@@ -71,3 +72,14 @@ def publish(temp_path: Path, destination: Path) -> None:
         raise
     except OSError:
         copy_exclusive(temp_path, destination)
+
+
+def write_new(path: Path, content: bytes) -> None:
+    """經暫存檔原子地建立新檔；目標已存在時丟出 FileExistsError。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.part")
+    try:
+        temp_path.write_bytes(content)
+        publish(temp_path, path)
+    finally:
+        temp_path.unlink(missing_ok=True)

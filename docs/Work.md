@@ -7,8 +7,9 @@
 | P0-01 勘查與設計 | PASS（2026-12-29 核准） |
 | P0-02 核心模組化 | PASS（2026-12-29 確認） |
 | P0-03 統一下載管理 | PASS（2026-12-29 確認） |
-| P0-04 Minecraft 版本管理 | PASS（待人工確認） |
-| P0-05 ～ P0-10 | TODO |
+| P0-04 Minecraft 版本管理 | PASS（2026-12-29 確認） |
+| P0-05 Fabric Loader | PASS（待人工確認） |
+| P0-06 ～ P0-10 | TODO |
 
 ## 2026-12-29 — P0-01
 
@@ -71,3 +72,15 @@
 - **未驗證**：下載結果能否啟動遊戲（需 P0-08 與真人驗收）；舊版本的實際下載（僅 mock 與 JSON 結構查閱）；Linux/macOS。
 - **已知限制**：版本 JSON 在 manifest 中沒有提供大小；pre-1.7 的 virtual assets 由 Launcher 重建；中途失敗保留已下載檔案，完整回滾屬 P0-09。
 - **下一步**：人工確認後開始 P0-05。
+
+## 2026-12-29 — P0-05 Fabric Loader
+
+- **修改檔案**：新增 `providers/fabric.py`、`services/loader_manager.py`、`tests/fixtures/fabric.py`、`tests/unit/test_loader_manager.py`；修改 `models/install.py`、`services/version_manager.py`、`infrastructure/filesystem.py`、`cli/install.py`、CLI 整合測試、README、README_EN、設計文件。
+- **原因**：依官方相容資訊安裝 loader profile 與函式庫。
+- **行為**：`--loader fabric`、`--loader-version`；預設最新穩定版，沒有穩定版或不相容時停止，不自動降級。版本設定最後寫入。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 166 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 實際下載到暫存目錄：26.4.1 + Loader 0.20.1 共 5491 個檔案通過；重跑新增 0 個；1.21.1 dry-run 通過（Java 21）；1.13.2 回報不支援。暫存資料已刪除。
+- **未驗證**：遊戲能否以此設定啟動（需 P0-08 與真人驗收）；1.21.1 的實際下載。
+- **下一步**：人工確認後開始 P0-07（依 `plan.md`，排在 P0-06 前）。

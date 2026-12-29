@@ -71,7 +71,8 @@ src/minecraft_tools/
 - **版本資料**：Mojang manifest 與版本 JSON 提供 `sha1`、`size`；libraries 依 `rules` 過濾（含舊版 `natives`/`classifiers`）；assets 依 index 的 `hash`。natives 只下載，解壓由官方 Launcher 處理。
 - **寫入順序**：assets、libraries 先行（8 個執行緒），client jar 與版本 JSON 最後寫入。下載前先比對所有既有檔案，任一不符即停止。
 - **目標目錄**：`--dir` 必填，沒有預設值，避免誤寫真實 `.minecraft`。
-- **Fabric**：Meta API 的 profile JSON。`fabric-loader` 在 26.4.1 的 profile 中沒有雜湊，改取 Maven 的 `.sha512`（2026-12-29 實測 HTTP 200）。此值與 jar 來自同一伺服器，只能防傳輸損毀。
+- **Fabric**：Meta API 的 profile JSON。profile 沒附雜湊的函式庫（`fabric-loader`、舊版的 `intermediary`）改取 Maven 的 `.sha1`（2026-12-29 實測 HTTP 200）。此值與 jar 來自同一伺服器，只能防傳輸損毀。
+- **版本設定**：只寫 `versions/<id>/<id>.json`，不建立空 jar（與官方 fabric-installer 的 `ClientInstaller` 一致）。比對既有檔案時忽略伺服器產生的 `releaseTime`、`time`。
 - **Java**：需求版本取自版本 JSON（26.4.1 為 25）。runtime 由官方 Launcher 管理。
 
 ## 7. 安全

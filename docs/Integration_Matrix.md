@@ -26,7 +26,7 @@ md = `modrinth_downloader.py`，vt = `vanillatweaks_downloader.py`。
 | 目標模組 | 輸入 → 輸出 | 外部來源 | 驗收案例 |
 |---|---|---|---|
 | providers/mojang, services/version_manager | 版本 → client、libraries、assets | piston-meta / Mojang CDN | 不存在版本、rules 過濾、雜湊不符 |
-| providers/fabric, services/loader_manager | 版本 → profile、libraries | meta.fabricmc.net / Fabric Maven | 不相容、缺雜湊 |
+| providers/fabric, services/loader_manager | 版本 → profile、libraries（`tests/unit/test_loader_manager.py`） | meta.fabricmc.net / Fabric Maven | 不相容、缺雜湊 |
 | services/mod_manager (Fabric API) | 版本 → jar | api.modrinth.com | 無相容版本時明確失敗，不降級 |
 | services/dependency_resolver | 模組 → 安裝集合 | Modrinth | 缺少、循環、衝突、重複 |
 | services/launcher_manager, infrastructure/backup_manager | 安裝結果 → profile | 本機 Launcher（格式待確認） | 損壞 JSON、並行變更、回滾 |
