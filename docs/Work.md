@@ -1,0 +1,176 @@
+# 施工紀錄
+
+狀態：TODO / IN PROGRESS / PASS / FAIL / BLOCKED
+
+| 任務 | 狀態 |
+|---|---|
+| P0-01 勘查與設計 | PASS（2026-12-29 核准） |
+| P0-02 核心模組化 | PASS（2026-12-29 確認） |
+| P0-03 統一下載管理 | PASS（2026-12-29 確認） |
+| P0-04 Minecraft 版本管理 | PASS（2026-12-29 確認） |
+| P0-05 Fabric Loader | PASS（2026-12-29 確認） |
+| P0-07 相依性解析 | PASS（2026-12-29 確認） |
+| P0-06 Fabric API | PASS（2026-12-29 確認） |
+| P0-09 安裝紀錄及保護 | PASS（2026-12-29 確認） |
+| P0-08 Launcher 整合 | PASS（2026-12-29 使用者實機啟動確認） |
+| P0-10 QA | PASS（2026-12-29；R2 等低風險項目見 `QA_Report.md`） |
+
+## 2026-12-29 — P0-01
+
+- **修改檔案**：新增 `docs/`（Architecture、Gap_Analysis、Integration_Matrix、plan、Work，並複製需求計畫）、`tests/`（conftest、unit 2 檔、integration 1 檔）。產品原始碼未修改。
+- **原因**：建立設計文件與重構前的回歸基準。
+- **基準**：`a67a3403d558886e41dd929bf9e00394e3336871`，分支 `refactor/p0-core`。
+- **環境**：Windows 11、Python 3.12.10、pytest 9.2.0、requests 2.34.2（`.venv`）。
+- **指令**：`.venv\Scripts\python -m pytest -q -p no:cacheprovider -rfEs`
+- **結果**：75 PASS / 0 FAIL / 0 SKIP。首次執行因測試輔助類別的序列化錯誤而收集失敗，修正 `conftest.py` 後通過。
+- **未執行**：Ruff（未安裝）、真實網路下載、Python 3.9、真人啟動驗收。
+- **公開 API 查詢**（唯讀）：Mojang manifest 最新版 26.4.1；Fabric Loader 0.20.1；Fabric API 0.170.1+26.4.1。
+- **風險**：見 `Gap_Analysis.md`。Launcher 格式與 Minecraft EULA 尚未查證。
+- **下一步**：等待人工核准後開始 P0-02。
+
+## 2026-12-29 — P0-02 核心模組化
+
+- **修改檔案**：新增 `src/minecraft_tools/`、`pyproject.toml`、`tests/unit/test_layering.py`；兩支根腳本改為薄入口；README、README_EN 的程式結構段落；`Architecture.md`、`Integration_Matrix.md`。
+- **原因**：分層模組化，行為不變。
+- **方法**：依 AST 從 `main` 原始碼逐段搬移。與原始定義比對（忽略格式與註解）：md 40/46、vt 33/37 相同。
+- **差異**：`load_config`、`run` 改由參數取得 mods.json 路徑；`download_file` 傳入 session；`download_file`、`download_zip` 改丟 `DownloadError`（訊息不變）；兩個例外類別移除多餘的 `pass`；`BASE_DIR`、`CONFIG_PATH` 移到根腳本；vt 重複的 `CHUNK_SIZE` 合併；匯入排序由 Ruff 調整。
+- **測試調整**：匯入與 patch 目標改指向新模組；下載失敗的預期例外改為 `DownloadError`；`test_config_path_is_next_to_script` 改為檢查根腳本傳入的路徑；斷言未放寬。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 / pytest 9.2.0 與 3.9.25 / pytest 8.4.2 各 80 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。`git diff --check`：通過。
+  - 系統 Python、不安裝本專案、從其他目錄執行兩支腳本並輸入 `q`：皆 exit 0（含唯讀 GET）。
+- **過程中的失敗**：搬移腳本首次因屬性賦值中止（未寫檔）；測試改寫漏一處；3.9 上一項測試的 patch 方式不相容。皆已修正。
+- **未執行**：真實檔案下載、真人啟動驗收。
+- **風險**：腳本不能再單獨複製到別處執行，也不能整段貼進 Jupyter cell（需 `%run`）。D1～D3 尚未修正。
+- **下一步**：人工確認後開始 P0-03。
+
+## 2026-12-29 — P0-03 統一下載管理
+
+- **修改檔案**：新增 `infrastructure/http_client.py`、`checksum.py`、`tests/unit/test_downloads.py`；改寫 `download_manager.py`、`filesystem.py`；修改 `providers/modrinth.py`、`providers/vanillatweaks.py`、`services/mod_manager.py`、README、README_EN、設計文件。
+- **原因**：所有請求套用相同的逾時、重試、429 規則；下載驗證後原子發布；修正 D2。
+- **行為改變**：
+  - 檔案下載與 Vanilla Tweaks 請求現在會重試（最多 3 次，含打包用的 POST）。
+  - 429 優先讀 `Retry-After`。
+  - 既有同名 jar 驗證大小與雜湊；不符時列為錯誤、保留原檔、不寫入 `installed.json`。
+  - 暫存檔名改為唯一值。程式被強制終止時可能留下 `.part` 檔，不會自動刪除，也不影響下次下載。
+- **刻意修改的測試**：`test_existing_file_skipped_without_verification` 改為驗證新行為；下載失敗案例改為提供 3 次回應；寫入失敗案例改在發布階段注入；依賴提醒案例的既有檔案改為內容相符。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 109 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`、`git diff --check`：通過。
+  - 實際下載（暫存目錄）：AppleSkin 26.3 下載、重跑略過、截斷後回報錯誤並保留原檔；Vanilla Tweaks 單一材質包下載成功。
+- **過程中的失敗**：兩個檔案首次寫入被工具擋下，導致 16 項測試失敗，補寫後通過；實測發現既有檔案的錯誤訊息用詞不當，已修正。
+- **未驗證**：Linux/macOS 的硬連結發布路徑（僅測了函式，未在該系統執行）；真實伺服器的 429 與斷線情境（僅 mock）。
+- **尚未處理**：下載網址未強制 HTTPS；`request_zip` 未檢查回傳的 link 格式。兩者都不在 P0-03 範圍，需排入 P0-10 前處理。
+- **下一步**：人工確認後開始 P0-04。
+
+## 2026-12-29 — P0-04 Minecraft 版本管理（含 HTTPS 限制）
+
+- **修改檔案**：新增 `providers/mojang.py`、`services/version_manager.py`、`models/install.py`、`cli/install.py`、`__main__.py`、`tests/fixtures/`、`tests/unit/test_version_manager.py`、`tests/unit/test_https.py`、`tests/integration/test_install_cli.py`；修改 `http_client.py`、`download_manager.py`、`filesystem.py`、`exceptions.py`、`providers/modrinth.py`、`providers/vanillatweaks.py`、`cli/resourcepacks.py`、`pyproject.toml`、README、README_EN、`Architecture.md`。
+- **原因**：以官方 manifest 下載指定版本的遊戲檔案；限制 HTTPS。
+- **行為改變**：拒絕 `http://`（含重新導向）；Vanilla Tweaks 回傳的下載連結必須是網站內路徑；新增 `mctools install`。
+- **測試調整**：兩個 ZIP 下載測試的假網址由 `x` 改為 `https://x`；斷言未改。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 148 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`、`git diff --check`：通過。
+  - 實際下載 26.4.1 到暫存目錄：dry-run 未寫入；下載 5483 個檔案（618 MB，約 92 秒）全部通過 SHA-1；重跑下載 0 個（約 11 秒）；無 `.part` 殘留。暫存資料已刪除。
+- **未驗證**：下載結果能否啟動遊戲（需 P0-08 與真人驗收）；舊版本的實際下載（僅 mock 與 JSON 結構查閱）；Linux/macOS。
+- **已知限制**：版本 JSON 在 manifest 中沒有提供大小；pre-1.7 的 virtual assets 由 Launcher 重建；中途失敗保留已下載檔案，完整回滾屬 P0-09。
+- **下一步**：人工確認後開始 P0-05。
+
+## 2026-12-29 — P0-05 Fabric Loader
+
+- **修改檔案**：新增 `providers/fabric.py`、`services/loader_manager.py`、`tests/fixtures/fabric.py`、`tests/unit/test_loader_manager.py`；修改 `models/install.py`、`services/version_manager.py`、`infrastructure/filesystem.py`、`cli/install.py`、CLI 整合測試、README、README_EN、設計文件。
+- **原因**：依官方相容資訊安裝 loader profile 與函式庫。
+- **行為**：`--loader fabric`、`--loader-version`；預設最新穩定版，沒有穩定版或不相容時停止，不自動降級。版本設定最後寫入。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 166 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 實際下載到暫存目錄：26.4.1 + Loader 0.20.1 共 5491 個檔案通過；重跑新增 0 個；1.21.1 dry-run 通過（Java 21）；1.13.2 回報不支援。暫存資料已刪除。
+- **未驗證**：遊戲能否以此設定啟動（需 P0-08 與真人驗收）；1.21.1 的實際下載。
+- **下一步**：人工確認後開始 P0-07（依 `plan.md`，排在 P0-06 前）。
+
+## 2026-12-29 — P0-07 相依性解析
+
+- **修改檔案**：新增 `services/dependency_resolver.py`、`tests/unit/test_dependency_resolver.py`；修改 `models/mods.py`、`core/exceptions.py`、`providers/modrinth.py`（`get_version`）、設計文件。
+- **原因**：必要相依性、版本限制、循環、衝突、去重。
+- **行為**：只查詢不下載；尚未接上任何指令（P0-06 接上）。現有模組下載器仍只提醒相依性，行為不變。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 193 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 真實 Modrinth 查詢：minihud 26.3 解析出 MaLiLib；libIPN 1.21.1 解析出 Fabric API；modmenu 26.4.1 正確回報無正式版。
+- **未驗證**：真實資料中的指定版本衝突與 incompatible（僅 mock）。
+- **待辦**：專案名稱可能含 emoji，P0-06 輸出時需避免非 UTF-8 終端機出現編碼錯誤。
+- **下一步**：人工確認後開始 P0-06。
+
+## 2026-12-29 — P0-06 Fabric API
+
+- **修改檔案**：`services/mod_manager.py`、`services/version_manager.py`、`models/install.py`、`infrastructure/filesystem.py`、`cli/install.py`、README、README_EN、設計文件；新增 `tests/fixtures/modrinth.py`、`tests/unit/test_fabric_api.py`，修改 CLI 整合測試。
+- **原因**：依 Minecraft 版本與 Fabric 查詢相容的 Fabric API 並下載。
+- **行為**：`--loader fabric` 預設安裝 Fabric API（`--no-fabric-api` 關閉）到 `instances/<profile>/mods/`；沒有相容正式版時整個安裝停止；舊版 jar 仍在時停止，不自動刪除；輸出遇到終端機不支援的字元以替代字元顯示。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 205 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 實際下載到暫存目錄：26.4.1 共 5492 個檔案通過（Fabric API 0.170.1+26.4.1）；重跑新增 0 個；cp950 終端機輸出正常。暫存資料已刪除。
+- **未驗證**：遊戲啟動與 Fabric API 載入（需 P0-08 與真人驗收）。
+- **下一步**：人工確認後開始 P0-09（依 `plan.md`，排在 P0-08 前）。
+
+## 2026-12-29 — P0-09 安裝紀錄及保護
+
+- **修改檔案**：新增 `services/install_transaction.py`、`infrastructure/backup_manager.py`、`tests/unit/test_transaction.py`；修改 `version_manager.py`、`mod_manager.py`、`filesystem.py`、`cli/install.py`、`cli/mods.py`、測試、README、README_EN、設計文件。
+- **原因**：備份、交易紀錄、失敗回滾；修正 D1、D3。
+- **行為改變**：`mctools install` 失敗或中斷時預設回滾（P0-04 原為保留，依需求文件 §6 改變；`--keep-partial` 保留）；新增 `mctools rollback`；原模組下載器遇到無法解讀的 `installed.json` 先備份再重建；`installed.json` 與報告改為原子寫入。
+- **測試調整**：版本管理測試的檔案清單排除 `.mctools/`。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 225 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 實際下載途中以 taskkill 強制終止：殘留 lock 時拒絕；刪除 lock 後 `rollback` 移除 896 個檔案，原有檔案保留。
+- **過程中的問題**：並行修改紀錄檔時曾誤報未能回滾，已加入寫入標記修正；一次批次修改因比對次數不符中止，其餘部分補做。
+- **限制**：回滾無法處理斷電造成的檔案系統層級損毀；強制終止後的 lock 需手動刪除；原模組下載器不使用交易紀錄與 lock。
+- **下一步**：人工確認後開始 P0-08。需先確認 Launcher 設定檔格式。
+
+## 2026-12-29 — P0-08 Launcher 整合
+
+- **修改檔案**：新增 `services/launcher_manager.py`、`tests/unit/test_launcher.py`；修改 `install_transaction.py`（`replace`、`commit_profile`）、`cli/install.py`、README、README_EN、設計文件。
+- **原因**：安全新增可用安裝設定，不覆蓋既有 profile。
+- **本機唯讀查看**（經使用者同意）：profile 設定檔結構（值已遮蔽）、Launcher 套件的執行檔名稱。未讀帳號或憑證檔。
+- **指令與結果**：
+  - `python -m pytest -q`：Python 3.12.10 與 3.9.25 各 247 PASS、0 FAIL、0 SKIP。
+  - `ruff check .`：通過。
+  - 在真實設定檔的複本上（暫存目錄）：完整安裝並新增 profile；移除新增項後與原檔逐位元組相同；真實檔案雜湊未變。暫存資料已刪除。
+- **過程中的失敗**：首次往返比對不相同（原檔以 `\uXXXX` 跳脫中文），修正後通過。
+- **未驗證**：官方 Launcher 是否顯示此設定並能啟動遊戲（需使用者操作與合法登入）；Launcher 開啟時的程序偵測；macOS/Linux。
+- **下一步**：P0-10 QA 與真人啟動驗收（需另行核准）。
+
+## 2026-12-29 — P0-10 QA（獨立代理）
+
+- **修改檔案**：新增 `docs/QA_Report.md`、`tests/unit/test_qa_defects.py`；產品原始碼未修改。
+- **結果**：FAIL。Python 3.12.10 與 3.9.25（後者為複核時補跑）各 248 PASS、8 FAIL；失敗皆為缺陷重現。
+- **影響的任務**：P0-06、P0-09 由 QA 判定為 FAIL；P0-08 為 BLOCKED（未實機啟動）。
+- **下一步**：修正缺陷需人工核准。
+
+## 2026-12-29 — P0-10 缺陷修正與複測
+
+- **修改檔案**：新增 `services/loader_requirements.py`、`SECURITY.md`、`CONTRIBUTING.md`、`tests/unit/test_loader_requirements.py`、`test_qa_retest.py`；修改安裝交易、版本安裝、Launcher、Mojang/Fabric 資料檢查、CLI 訊息、README 與既有測試資料。
+- **原因**：QA 缺陷 D1–D7。D8 依決定不修。
+- **指令與結果**：`python -m pytest -q`，Python 3.12.10 與 3.9.25 各 279 PASS、1 FAIL；`ruff check .` 通過。
+- **唯一失敗**：`test_journal_from_previous_commit_can_still_be_rolled_back`（R1：`879e3a1` 留下的未完成交易無法再清除），待決定。
+- **剩餘風險**：R2 與其他低嚴重度項目見 `QA_Report.md` §9。
+- **下一步**：決定 R1；真人啟動驗收。
+
+## 2026-12-29 — 真人啟動驗收（更正）
+
+- 使用者回報可進入遊戲並建立世界，原記為 PASS。
+- 之後的 `--dry-run` 輸出顯示 mctools 的 Launcher 設定尚未新增、Fabric API 尚未下載，
+  因此啟動的不是 mctools 安裝的設定。**該 PASS 撤回。**
+- **下一步**：執行實際安裝，啟動 `mctools fabric-loader-0.20.1-26.4.1`。
+
+## 2026-12-29 — 真人啟動驗收（mctools 設定）
+
+- **執行者**：使用者，回報遊戲可開啟並判定通過。Windows 11、官方 Launcher。
+- **唯讀佐證**：`mctools-fabric-loader-0.20.1-26.4.1` 已新增且 `lastUsed` 晚於建立時間；
+  其獨立資料夾有 Fabric API jar，`latest.log` 提及 `fabric-api`。
+- **結果**：PASS。macOS/Linux 未測。
+
+## 2026-12-29 — R1 決定與收尾
+
+- 使用者決定移除 R1 測試並註明不支援，提交並推送到 `refactor/p0-core`。

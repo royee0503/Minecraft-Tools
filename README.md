@@ -1,29 +1,86 @@
-# Minecraft Tools
+# Minecraft 自動化程式
 
 [繁體中文](README.md) | [English](README_EN.md)
 
 ---
 
-### 功能
+本專案是一套開源的 Minecraft Java Edition 自動化下載與安裝工具，提供傳統互動式下載及懶人包安裝兩種方式，讓不同程度的玩家依照自己的需求使用。
 
-本專案包含兩支獨立的小工具：
+**不需要另外安裝第三方啟動器，使用 Minecraft 官方啟動器即可，也不需將 Microsoft 帳號交給本工具。**
 
-- **模組下載器**：依照 `mods.json` 中定義的模組清單，從 Modrinth 下載指定 Minecraft 版本的模組。
-- **材質包下載器**：從 Vanilla Tweaks 產生並下載指定 Minecraft 版本的材質包，材質包組合與 TaurusTweaks 相同，並依版本自動選用對應的清單（26.x 以後、1.21 及更舊）。
+本專案為個人開源 Side Project，非 Minecraft 官方產品。
 
-### 環境需求與執行方式
+> **目前狀態：P0 測試版**
+>
+> 懶人包安裝功能已併入 `main` 分支，目前仍為測試版，尚未建立正式 Release。作者已實際測試遊戲啟動，以及存檔、模組與遊戲設定的隔離。已知問題與未驗證範圍見[已知限制](#已知限制p0)。P1 功能仍為開發規劃。
 
-- Python 3.9 以上
+## 功能與使用方式
+
+### 第一種：傳統互動式下載
+
+適合熟悉 Minecraft 模組安裝、希望自行管理遊戲環境的玩家。
+
+- 依畫面提示選擇 Minecraft 版本。
+- 依照 `mods.json` 中定義的模組清單，從 Modrinth 下載相容模組。
+- 可自訂模組清單及下載位置。
+- 下載完成後，由使用者自行安裝 Fabric Loader、所需的前置 API 與模組。
+
+### 第二種：懶人包安裝（P0 測試版）
+
+適合不熟悉 Minecraft 模組安裝，或希望快速建立獨立遊戲環境的玩家。
+
+- 自動下載指定 Minecraft 版本。
+- 自動安裝 Fabric Loader。
+- 自動下載相容的 Fabric API。
+- 可自動建立 Minecraft 官方啟動器的安裝設定。
+- 建立獨立遊戲環境。
+- 支援安裝預覽、檔案驗證及安裝失敗回滾。
+
+目前 P0 的懶人包安裝指令僅負責建立基礎遊戲環境，尚未整合 `mods.json` 的一般模組自動部署。其他模組仍須自行安裝；完整模組部署列入 P1 開發規劃。
+
+### 獨立材質包下載器
+
+- 從 Vanilla Tweaks 產生並下載指定 Minecraft 版本的材質包。
+- 材質包組合與 TaurusTweaks 相同，並依版本自動選用對應的清單（26.x 以後、1.21 及更舊）。
+- 可獨立使用，不必執行懶人包安裝指令。
+
+### 功能比較
+
+| 功能 | 傳統互動式下載 | 懶人包安裝（P0） |
+| --- | --- | --- |
+| 選擇 Minecraft 版本 | 支援 | 支援 |
+| 依 `mods.json` 下載模組 | 支援 | P1 規劃 |
+| 自動安裝 Minecraft | — | 支援 |
+| 自動安裝 Fabric Loader | — | 支援 |
+| 自動安裝 Fabric API | — | 支援（可停用） |
+| 自動解析必要模組依賴 | — | P1 規劃 |
+| 建立官方啟動器設定 | — | 支援（選用） |
+| 建立獨立遊戲環境 | — | 支援（新增啟動器設定時） |
+| 安裝失敗回滾 | — | 支援 |
+| 一般模組需要自行安裝 | 是 | 目前仍需要 |
+
+## 環境需求
+
+- Python 3.9 以上。
 - 使用 Python 內建的 `venv` 建立獨立虛擬環境。
+- 網路連線。
+- 如使用下方 `git clone` 指令，需先安裝 Git。
+- 懶人包安裝至官方啟動器的教學以 Windows PowerShell 為主，需已安裝 Minecraft 官方啟動器，且至少開啟並登入過一次。
 
-### 建立虛擬環境（Windows PowerShell）
+## 第一種：傳統互動式下載教學（Windows PowerShell）
 
-#### 1. 進入專案資料夾
+### 1. 取得程式並進入專案資料夾
+
+若尚未取得程式：
+
 ```powershell
+git clone https://github.com/royee0503/Minecraft-Tools.git
 cd .\Minecraft-Tools
 ```
 
-#### 2. 建立獨立虛擬環境
+若已下載專案，只需進入專案資料夾即可。
+
+### 2. 建立獨立虛擬環境
 ```powershell
 python -m venv .venv
 ```
@@ -37,7 +94,7 @@ Minecraft-Tools/
 └── ...
 ```
 
-#### 3. 啟用虛擬環境
+### 3. 啟用虛擬環境
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
@@ -47,7 +104,7 @@ Minecraft-Tools/
 (.venv) PS C:\Users\<使用者名稱>\Minecraft-Tools>
 ```
 
-#### 4. 確認 Python 使用的是虛擬環境
+### 4. 確認 Python 使用的是虛擬環境
 ```powershell
 python --version
 where.exe python
@@ -55,56 +112,140 @@ where.exe python
 
 `where.exe python` 顯示的第一個 Python 路徑應位於專案的 `.venv\Scripts\` 資料夾內。
 
-#### 5. 安裝專案依賴
+### 5. 安裝專案依賴
 ```powershell
 python -m pip install requests
+# 要使用 mctools 指令時改用：python -m pip install -e .
 ```
 
-#### 6. 執行程式
+### 6. 執行程式
+
+依需求選擇其中一支下載器執行：
+
 ```powershell
+# 模組下載器
 python modrinth_downloader.py
+
+# 材質包下載器
 python vanillatweaks_downloader.py
 ```
 
 離開虛擬環境可輸入 `deactivate`。下次重新開啟終端機時，進入專案資料夾並再次執行啟用指令即可。
 執行後依照畫面提示輸入 Minecraft 版本即可。兩支程式都可以隨時取消：模組下載器輸入 `q` 或按 Ctrl+C；材質包下載器按 Q（Windows 終端機會立刻取消，其他環境請輸入 `q` 再按 Enter）。
 
-### 安全原則
+## 第二種：懶人包安裝指令（P0 測試版）
 
-- 兩支程式都只會新增檔案，絕不覆蓋或刪除你現有的檔案（只會清除自己產生的 `.part` 暫存檔）。
-- 模組下載器：下載後會驗證檔案大小與雜湊值（hash，優先用 SHA-512，沒有時用 SHA-1）。沒有雜湊值的檔案不會下載，驗證失敗的檔案不會保留。同名檔案已存在時會直接略過。模組出新版時，若舊版 jar 仍在資料夾中，只會提醒你手動移除，不會自動刪除。
+### 測試版使用提醒
+
+- 建議先備份重要的 Minecraft 存檔，並優先使用獨立測試目錄。
+- 安裝前請完全關閉 Minecraft Launcher 與 Minecraft 遊戲。
+- 正式安裝前請先使用 `--dry-run` 預覽；預覽不代表正式安裝必定成功。
+- 新建立的遊戲環境採用獨立目錄，原有的世界、模組及遊戲設定不會自動同步。
+- 目前仍為測試版，如遇到問題，歡迎透過 [GitHub Issues](https://github.com/royee0503/Minecraft-Tools/issues) 回報。
+
+### 安裝功能說明
+
+`mctools install` 會從 Mojang 官方來源下載指定版本的 client、libraries 與 assets。加上 `--loader fabric` 會一併安裝 Fabric Loader 與相容的 Fabric API（不要 Fabric API 時加 `--no-fabric-api`）。加上 `--add-profile` 會在官方 Launcher 新增一個安裝設定。
+
+### 安裝至 Minecraft 官方啟動器
+
+需要 Windows、Python 3.9 以上，以及官方 Minecraft Launcher（至少開啟並登入過一次）。以下指令在 PowerShell 執行。
+
+**1. 取得程式並安裝 `mctools`**（只需做一次；若已完成第一種方式的下載與虛擬環境建立，可直接在專案目錄執行最後一行安裝指令）
+
+```powershell
+git clone https://github.com/royee0503/Minecraft-Tools.git
+cd .\Minecraft-Tools
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e .
+```
+
+**2. 完全關閉 Minecraft Launcher 與遊戲，先預覽**
+
+把 `26.4.1` 換成你要的 Minecraft 版本。
+
+```powershell
+.\.venv\Scripts\mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecraft" --dry-run
+```
+
+預覽不會寫入任何檔案。最後顯示「（dry-run：未寫入任何檔案）」且沒有「衝突」或「程式停止」，再繼續下一步。
+
+**3. 實際安裝**（和上一步相同，拿掉 `--dry-run`）
+
+```powershell
+.\.venv\Scripts\mctools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecraft"
+```
+
+**4. 開遊戲**
+
+開啟 Launcher，選名稱以 `mctools` 開頭的設定（例如 `mctools fabric-loader-0.20.1-26.4.1`）後按開始。這個設定使用獨立資料夾，看不到原本的存檔是正常的。要加模組時，放進 `.minecraft\instances\<版本設定>\mods\`。
+
+### 其他用法
+
+```powershell
+# 只下載到指定資料夾，不動 Launcher
+.\.venv\Scripts\mctools install 26.4.1 --loader fabric --dir D:\mc-test
+
+# 不安裝 Fabric（原版）
+.\.venv\Scripts\mctools install 26.4.1 --dir D:\mc-test
+
+# 清除未完成的安裝
+.\.venv\Scripts\mctools rollback --dir D:\mc-test
+```
+
+### 安裝參數與安全機制
+
+- `--dir` 為必填。建議使用獨立的測試目錄。
+- Fabric Loader 預設取最新穩定版，可用 `--loader-version` 指定。
+- 遊戲檔案與函式庫驗證 SHA-1，模組驗證 SHA-512/SHA-1（部分 Fabric 函式庫的雜湊取自同一伺服器，只能防傳輸損毀）。Fabric 版本設定檔沒有官方雜湊，僅經 HTTPS 取得並檢查版本欄位。既有檔案內容不符時會停止，不覆蓋也不刪除。
+- 中途失敗或按 Ctrl+C 時，會移除本次新增的檔案（原有檔案、以及其他程式放入的檔案不動）。想保留已下載的部分以便接續，加上 `--keep-partial`。
+- 程式被強制終止時，用 `mctools rollback --dir <dir>` 清除未完成的安裝。修正前的開發版（`879e3a1` 含以前）留下的未完成安裝不支援清除，檔案會保留。若提示目錄使用中，確認沒有其他 mctools 在執行後，刪除 `<dir>\.mctools\lock`。
+- 更新 `installed.json` 前會先備份到 `<dir>\.mctools\backups\`。
+- 模組放在 `<dir>\instances\<版本設定>\mods\`，各版本互不混用。
+- 只選正式版且相容指定版本的 Fabric API。出新版後重跑會停止並請你手動移除舊 jar，避免兩個版本並存。先前未完成安裝留下的舊版 jar 也會讓安裝停止，先執行 `mctools rollback`。
+- 下載 Fabric API 後會檢查它要求的 Loader 版本，不符就停止。請改用較新的 `--loader-version` 或加 `--no-fabric-api`。`--dry-run` 不下載，因此只能檢查已存在的 jar。
+- 所有下載僅接受 HTTPS。
+- `--add-profile` 只新增一筆設定，不改動既有 profile，寫入前備份到 `<dir>\.mctools\backups\`。Launcher 開啟中或設定檔損壞時不寫入。
+- 新設定使用獨立資料夾 `<dir>\instances\<版本設定>\`，原有的存檔、模組與遊戲設定不會出現在裡面。
+- 不需要該啟動設定時，在 Launcher 的「安裝」頁面刪除該設定即可。刪除設定不等同於清除已下載的遊戲檔案。
+
+## 安全原則
+
+以下說明兩支獨立下載器的檔案保護機制；懶人包安裝的安全機制請見上方安裝教學。
+
+- 兩支下載器絕不覆蓋或刪除你下載過的模組與材質包（只會清除自己產生的 `.part` 暫存檔）。模組下載器會更新自己的 `installed.json` 與 `download_report.json`。
+- 模組下載器：下載後會驗證檔案大小與雜湊值（hash，優先用 SHA-512，沒有時用 SHA-1）。沒有雜湊值的檔案不會下載，驗證失敗的檔案不會保留。同名檔案已存在時會先驗證大小與雜湊：相符才略過，不符會回報錯誤，但不覆蓋也不刪除。下載遇到逾時、連線中斷、伺服器錯誤或 429 時最多嘗試 3 次。模組出新版時，若舊版 jar 仍在資料夾中，只會提醒你手動移除，不會自動刪除。
 - 材質包下載器：先下載成暫存檔，確認是有效的 ZIP 才存成正式檔案；檔名重複時會自動加上 (1)、(2)。下載完成後會讀取 ZIP 內的 `Selected Packs.txt`，檢查送出的材質包是否都有打包進去。
 
-### 程式結構（由上往下閱讀）
+## 程式結構
 
-#### `modrinth_downloader.py`
+```text
+modrinth_downloader.py        模組下載器入口
+vanillatweaks_downloader.py   材質包下載器入口
+src/minecraft_tools/
+├── cli/             互動介面、安裝指令與畫面輸出
+├── core/            設定檔讀取、錯誤類別
+├── services/        模組下載、遊戲安裝、材質包清單與版本對應
+├── providers/       外部服務與下載來源介接
+├── infrastructure/  下載、雜湊驗證、檔案路徑
+└── models/          資料結構
+tests/               單元與整合測試（不連網路）
+```
 
-1. 設定與常數
-2. 資料結構（`Config` / `ModResult`）
-3. 載入設定檔
-4. Modrinth API
-5. 選擇版本與檔案
-6. 下載與驗證
-7. 已安裝模組清單（`installed.json`）
-8. 處理單一模組
-9. 報告
-10. 主程式
+## 自動化測試
 
-#### `vanillatweaks_downloader.py`
+在專案目錄內啟用虛擬環境後執行：
 
-1. 基本設定（含兩份材質包清單）
-2. 自訂錯誤類別
-3. 輸入並檢查版本
-4. 取得分類資料
-5. 請網站產生 ZIP
-6. 下載 ZIP
-7. 檢查 ZIP 內容
-8. 主程式
-9. 程式進入點
+```powershell
+python -m pip install -e ".[dev]"
+python -m pytest
+```
 
-### 檔案說明
+測試包含單元與整合測試，不需連線至外部服務。實際遊戲啟動及 Launcher 操作仍需人工驗收。
 
-#### `modrinth_downloader.py` - Minecraft 模組下載器（Modrinth）
+## 檔案說明
+
+### `modrinth_downloader.py` - Minecraft 模組下載器（Modrinth）
 
 自動模組下載器的主程式，不需要修改程式本身，只要編輯 `mods.json`。
 
@@ -114,9 +255,9 @@ python vanillatweaks_downloader.py
 - `installed.json` 記錄每個模組目前下載的檔名，用來偵測舊版 jar；`download_report.json` 是這次執行的完整報告。
 - 模組若有必要依賴，只會提醒你另行確認，不會自動下載。
 
-#### `mods.json`
+### `mods.json`
 
-你可以編輯這個檔案，指定要自動下載哪些模組。範例：
+你可以編輯這個檔案，指定傳統互動式下載器要自動下載哪些模組。目前 P0 的懶人包安裝指令尚未讀取此清單。範例：
 
 ```json
 {
@@ -124,20 +265,20 @@ python vanillatweaks_downloader.py
   "loaders": ["fabric"],
   "version_types": ["release"],
   "mods": [
-    { "name": "Apple Skin", "project": "appleskin" },
+    { "name": "AppleSkin", "project": "appleskin" },
     { "name": "Architectury", "project": "architectury-api" }
   ]
 }
 ```
 
-模組的必要依賴不會自動下載，所以像 Fabric API、Architectury、Cloth Config 這類前置模組，也要一起列進清單（如上面的範例）。
+傳統互動式下載器不會自動下載模組的必要依賴，所以像 Fabric API、Architectury、Cloth Config 這類前置模組，必須視所選模組的需求自行加入清單或另外安裝。
 
 - `mods`（必填）：模組清單。`project` 填 Modrinth 的專案代稱（slug）或專案 ID；`name` 是選填的顯示名稱。
 - `loaders`（選填，預設 `["fabric"]`）：要下載哪些 Loader 的版本。
 - `version_types`（選填，預設 `["release"]`）：接受的版本類型，可填 `release`、`beta`、`alpha`。
-- `repository_dir`（選填，預設 `~/Documents/Minecraft Mod Repository`）：下載位置，底下會依 Minecraft 版本建立資料夾。
+- `repository_dir`（選填，預設 `~/Downloads/Minecraft Mod Repository`）：下載位置，底下會依 Minecraft 版本建立資料夾。
 
-#### `vanillatweaks_downloader.py` - Minecraft 材質包下載器（Vanilla Tweaks）
+### `vanillatweaks_downloader.py` - Minecraft 材質包下載器（Vanilla Tweaks）
 
 自動下載材質包的主程式，會向 Vanilla Tweaks 網站產生並下載指定的材質包。
 
@@ -147,11 +288,44 @@ python vanillatweaks_downloader.py
 - 依版本自動選用材質包清單：26.x 以後使用 `PACKS_26_3`（125 個），1.21 及更舊使用 `PACKS_1_21_11`（122 個）。兩份清單分別取自 TaurusTweaks 26.3 與 1.21.11 材質包 ZIP 內的 `Selected Packs.txt`。
 - 某個版本網站還沒有的材質包會列為「尚未更新」，不算錯誤。
 - 檔案儲存為 `~/Downloads/VanillaTweaks_MC<輸入的版本>.zip`。
-- 想增減材質包，直接修改檔案中的清單即可（名稱要用網站內部名稱，例如 `NoFog`）。
+- 想增減材質包，直接修改 `src/minecraft_tools/services/resourcepack_manager.py` 中的清單即可（名稱要用網站內部名稱，例如 `NoFog`）。
 
-### 注意事項
+## 已知限制（P0）
 
-- 這是個人的非官方工具，與 Modrinth、Vanilla Tweaks 沒有任何隸屬關係。
+- **D8，相依解析**：少數版本限制組合可能誤報版本衝突。目前指令只解析 Fabric API，幾乎不會觸發。
+- **R2，安裝回滾**：程式若在建立檔案後、寫入紀錄前被強制終止，回滾會保留該檔案。若該檔案是 Fabric API，日後安裝新版時可能出現兩個版本並存，請手動移除舊的 JAR。
+- **R1，舊版安裝紀錄**：開發版 `879e3a1`（含）以前留下的未完成安裝無法回滾，不支援清除。
+- **平台**：macOS 與 Linux 尚未驗證。實機啟動遊戲僅在 Windows 11、官方啟動器、作者自己的安裝環境驗收。
+- **其他未實測情境**：舊版 Minecraft 僅確認能產生安裝計畫，未實際下載啟動；伺服器限流（429）與錯誤（500）、磁碟空間不足僅以模擬方式測試。
+
+## 未來開發規劃（P1）
+
+以下項目為開發規劃，尚未正式實作：
+
+- [ ] 將 `mods.json` 整合至懶人包安裝指令。
+- [ ] 自動下載並部署相容模組至指定的獨立遊戲環境。
+- [ ] 自動解析必要前置模組與依賴關係。
+- [ ] Fabric API 去重及版本衝突檢查。
+- [ ] 擴充模組部署的安裝失敗回滾機制。
+- [ ] 修正 D8（相依解析誤報版本衝突）並納入驗收。
+- [ ] 修正 R2（強制終止後回滾遺漏檔案）並納入驗收。
+- [ ] 完整 pytest 自動化測試與驗收。
+
+傳統互動式下載功能將持續保留，不會因為懶人包功能的擴充而移除。
+
+## 問題回報與參與開發
+
+歡迎使用者協助測試及回報問題。
+
+- 一般 Bug 或功能建議：[GitHub Issues](https://github.com/royee0503/Minecraft-Tools/issues)
+- 安全問題：[SECURITY.md](SECURITY.md)
+- 參與開發：[CONTRIBUTING.md](CONTRIBUTING.md)
+
+回報問題時，建議附上作業系統、Minecraft 版本、使用方式、執行指令及錯誤訊息。請勿公開 Microsoft 帳號、密碼、登入權杖或其他個人資料。
+
+## 注意事項
+
+- 這是個人的非官方工具，與 Mojang、Microsoft、Fabric、Modrinth、Vanilla Tweaks 沒有任何隸屬關係。
 - 材質包下載器是模擬瀏覽器操作 Vanilla Tweaks 網站，網站改版時可能無法使用。請勿用迴圈或排程反覆下載，以免造成網站負擔。
 - 下載到的是 Vanilla Tweaks 網站產生的 ZIP，材質包組合相同，但不包含 TaurusTweaks 作者自訂的名稱與圖示。
 
