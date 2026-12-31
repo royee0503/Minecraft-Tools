@@ -18,17 +18,11 @@ from ..models.mods import Resolution, ResolvedMod
 from ..providers import modrinth
 
 
-class _Repin(Exception):
-    """已選的版本和後來出現的指定版本不同，需要帶著限制重新解析。"""
-
-    def __init__(self, project_id: str, version_id: str):
-        self.project_id, self.version_id = project_id, version_id
-
-
 class _Attempt:
     def __init__(self, game_version, loader, allowed_types, source, pins):
         self.game_version, self.loader = game_version, loader
         self.allowed_types, self.source, self.pins = list(allowed_types), source, pins
+        self.required_versions: dict[str, set[str]] = {}
         self.selected: dict[str, dict] = {}    # project_id -> 版本資料
         self.required_by: dict[str, str | None] = {}
         self.names: dict[str, str] = {}
@@ -83,33 +77,19 @@ class _Attempt:
         self.check_compatible(version)
         return version
 
-    def check_pin(self, project_id: str, version_id: str) -> None:
-        current = self.selected[project_id]["id"]
-        if current == version_id:
-            return
-        if project_id in self.pins:
-            raise self.fail(
-                f"版本衝突：{self.name(project_id)} 同時被要求版本 {current} 與 {version_id}"
-            )
-        raise _Repin(project_id, version_id)
-
     def visit(self, project: str | None, version_id: str | None) -> None:
         if project in self.selected:
             project_id = project
         else:
             version = self.pick(project, version_id)
             project_id = version["project_id"]
-            pinned = self.pins.get(project_id)
-            if version_id and pinned and pinned != version_id:
-                raise self.fail(
-                    f"版本衝突：{self.name(project_id)} 同時被要求版本 {pinned} 與 {version_id}"
-                )
+
+        if version_id:
+            self.required_versions.setdefault(project_id, set()).add(version_id)
 
         if project_id in self.selected:
             if not self.stack:  # 使用者也直接要求了它
                 self.required_by[project_id] = None
-            if version_id:
-                self.check_pin(project_id, version_id)
             if project_id in self.stack:
                 start = self.stack.index(project_id)
                 names = [self.name(p) for p in [*self.stack[start:], project_id]]
@@ -177,15 +157,41 @@ def resolve(
     source 需提供 get_project_versions、get_version、get_project_names。
     """
     pins: dict[str, str] = {}
+    seen = set()
     while True:
+        state = frozenset(pins.items())
+        if state in seen:
+            raise DependencyError("版本衝突：相依版本限制反覆變動，無法收斂")
+        seen.add(state)
         attempt = _Attempt(game_version, loader, allowed_types, source, pins)
         try:
             for project in projects:
                 attempt.visit(project, None)
+            # 僅保留本輪仍可達的指定版本。上層換版後，舊的相依邊會消失。
+            # 暫時衝突的專案沿用本輪選擇，先讓其他專案的限制生效。
+            active = {}
+            conflicts = []
+            for project_id, versions in attempt.required_versions.items():
+                if len(versions) == 1:
+                    active[project_id] = next(iter(versions))
+                else:
+                    conflicts.append((project_id, versions))
+                    if project_id in pins:
+                        active[project_id] = pins[project_id]
+            # 若所有要求都已滿足，且沒有撤銷的限制，無須再查詢一次 API。
+            changed = pins.keys() - active.keys() or any(
+                attempt.selected[key]["id"] != value for key, value in active.items()
+            )
+            if changed and active != pins:
+                pins = active
+                continue
+            if conflicts:
+                project_id, versions = conflicts[0]
+                raise DependencyError(
+                    f"版本衝突：{attempt.name(project_id)} 同時被要求版本 "
+                    + " 與 ".join(sorted(versions))
+                )
             attempt.check_conflicts()
             return attempt.result()
-        except _Repin as repin:
-            # 每次多限制一個專案，次數有限。
-            pins[repin.project_id] = repin.version_id
         except (KeyError, TypeError, AttributeError) as exc:
             raise DependencyError(f"API 資料格式異常：{exc!r}") from exc
