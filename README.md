@@ -12,7 +12,7 @@
 
 > **目前狀態：P0 測試版**
 >
-> 懶人包安裝功能位於 `refactor/p0-core` 開發分支，尚未正式發布。作者已實際測試遊戲啟動，以及存檔、模組與遊戲設定的隔離。P1 功能仍為開發規劃。
+> 懶人包安裝功能已併入 `main` 分支，目前仍為測試版，尚未建立正式 Release。作者已實際測試遊戲啟動，以及存檔、模組與遊戲設定的隔離。已知問題與未驗證範圍見[已知限制](#已知限制p0)。P1 功能仍為開發規劃。
 
 ## 功能與使用方式
 
@@ -74,7 +74,7 @@
 若尚未取得程式：
 
 ```powershell
-git clone --branch refactor/p0-core https://github.com/royee0503/Minecraft-Tools.git
+git clone https://github.com/royee0503/Minecraft-Tools.git
 cd .\Minecraft-Tools
 ```
 
@@ -154,7 +154,7 @@ python vanillatweaks_downloader.py
 **1. 取得程式並安裝 `mctools`**（只需做一次；若已完成第一種方式的下載與虛擬環境建立，可直接在專案目錄執行最後一行安裝指令）
 
 ```powershell
-git clone --branch refactor/p0-core https://github.com/royee0503/Minecraft-Tools.git
+git clone https://github.com/royee0503/Minecraft-Tools.git
 cd .\Minecraft-Tools
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e .
@@ -199,7 +199,7 @@ python -m venv .venv
 - Fabric Loader 預設取最新穩定版，可用 `--loader-version` 指定。
 - 遊戲檔案與函式庫驗證 SHA-1，模組驗證 SHA-512/SHA-1（部分 Fabric 函式庫的雜湊取自同一伺服器，只能防傳輸損毀）。Fabric 版本設定檔沒有官方雜湊，僅經 HTTPS 取得並檢查版本欄位。既有檔案內容不符時會停止，不覆蓋也不刪除。
 - 中途失敗或按 Ctrl+C 時，會移除本次新增的檔案（原有檔案、以及其他程式放入的檔案不動）。想保留已下載的部分以便接續，加上 `--keep-partial`。
-- 程式被強制終止時，用 `mctools rollback --dir <dir>` 清除未完成的安裝。修正前的開發版（`879e3a1` 以前）留下的未完成安裝不支援清除，檔案會保留。若提示目錄使用中，確認沒有其他 mctools 在執行後，刪除 `<dir>\.mctools\lock`。
+- 程式被強制終止時，用 `mctools rollback --dir <dir>` 清除未完成的安裝。修正前的開發版（`879e3a1` 含以前）留下的未完成安裝不支援清除，檔案會保留。若提示目錄使用中，確認沒有其他 mctools 在執行後，刪除 `<dir>\.mctools\lock`。
 - 更新 `installed.json` 前會先備份到 `<dir>\.mctools\backups\`。
 - 模組放在 `<dir>\instances\<版本設定>\mods\`，各版本互不混用。
 - 只選正式版且相容指定版本的 Fabric API。出新版後重跑會停止並請你手動移除舊 jar，避免兩個版本並存。先前未完成安裝留下的舊版 jar 也會讓安裝停止，先執行 `mctools rollback`。
@@ -290,6 +290,14 @@ python -m pytest
 - 檔案儲存為 `~/Downloads/VanillaTweaks_MC<輸入的版本>.zip`。
 - 想增減材質包，直接修改 `src/minecraft_tools/services/resourcepack_manager.py` 中的清單即可（名稱要用網站內部名稱，例如 `NoFog`）。
 
+## 已知限制（P0）
+
+- **D8，相依解析**：少數版本限制組合可能誤報版本衝突。目前指令只解析 Fabric API，幾乎不會觸發。
+- **R2，安裝回滾**：程式若在建立檔案後、寫入紀錄前被強制終止，回滾會保留該檔案。若該檔案是 Fabric API，日後安裝新版時可能出現兩個版本並存，請手動移除舊的 JAR。
+- **R1，舊版安裝紀錄**：開發版 `879e3a1`（含）以前留下的未完成安裝無法回滾，不支援清除。
+- **平台**：macOS 與 Linux 尚未驗證。實機啟動遊戲僅在 Windows 11、官方啟動器、作者自己的安裝環境驗收。
+- **其他未實測情境**：舊版 Minecraft 僅確認能產生安裝計畫，未實際下載啟動；伺服器限流（429）與錯誤（500）、磁碟空間不足僅以模擬方式測試。
+
 ## 未來開發規劃（P1）
 
 以下項目為開發規劃，尚未正式實作：
@@ -299,6 +307,8 @@ python -m pytest
 - [ ] 自動解析必要前置模組與依賴關係。
 - [ ] Fabric API 去重及版本衝突檢查。
 - [ ] 擴充模組部署的安裝失敗回滾機制。
+- [ ] 修正 D8（相依解析誤報版本衝突）並納入驗收。
+- [ ] 修正 R2（強制終止後回滾遺漏檔案）並納入驗收。
 - [ ] 完整 pytest 自動化測試與驗收。
 
 傳統互動式下載功能將持續保留，不會因為懶人包功能的擴充而移除。

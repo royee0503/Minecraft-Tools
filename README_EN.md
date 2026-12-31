@@ -12,7 +12,7 @@ This is a personal open-source side project, not an official Minecraft product.
 
 > **Current status: P0 testing version**
 >
-> The quick installation feature is available on the `refactor/p0-core` development branch and has not been officially released. The author has manually tested game startup and verified the isolation of world saves, mods, and game settings. P1 features are still planned.
+> The quick installation feature has been merged into the `main` branch. It is still a testing version, and no official release has been published. The author has manually tested game startup and verified the isolation of world saves, mods, and game settings. For open issues and untested areas, see [Known Limitations](#known-limitations-p0). P1 features are still planned.
 
 ## Features and Usage Modes
 
@@ -74,7 +74,7 @@ The P0 quick installation command currently sets up only the base game environme
 If you have not downloaded the project yet:
 
 ```powershell
-git clone --branch refactor/p0-core https://github.com/royee0503/Minecraft-Tools.git
+git clone https://github.com/royee0503/Minecraft-Tools.git
 cd .\Minecraft-Tools
 ```
 
@@ -155,7 +155,7 @@ You need Windows, Python 3.9 or later, and the official Minecraft Launcher (open
 **1. Obtain the Tool and Install `mctools`** (only required once; if you already downloaded the project and created the virtual environment in Mode 1, simply run the last installation command from the project directory)
 
 ```powershell
-git clone --branch refactor/p0-core https://github.com/royee0503/Minecraft-Tools.git
+git clone https://github.com/royee0503/Minecraft-Tools.git
 cd .\Minecraft-Tools
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e .
@@ -200,7 +200,7 @@ Open the Launcher, select the installation profile whose name starts with `mctoo
 - Fabric Loader defaults to the latest stable version. Use `--loader-version` to specify a version.
 - Game files and libraries are verified using SHA-1, while mods are verified using SHA-512 or SHA-1. Some Fabric library hashes are retrieved from the same server as the files themselves and can only protect against transfer corruption. Fabric version configuration files have no official hashes; they are retrieved over HTTPS and checked for the expected version fields. If an existing file does not match the expected content, the installation stops without overwriting or deleting it.
 - If installation fails or you press Ctrl+C, files newly created by that installation are removed. Pre-existing files and files created by other programs are left untouched. Add `--keep-partial` to retain downloaded files for a later retry.
-- If the program is forcibly terminated, use `mctools rollback --dir <dir>` to clean up the incomplete installation. Cleanup is not supported for incomplete installations left by development versions before commit `879e3a1`; those files are retained. If the directory is reported as in use, make sure no other mctools process is running before deleting `<dir>\.mctools\lock`.
+- If the program is forcibly terminated, use `mctools rollback --dir <dir>` to clean up the incomplete installation. Cleanup is not supported for incomplete installations left by development versions up to and including commit `879e3a1`; those files are retained. If the directory is reported as in use, make sure no other mctools process is running before deleting `<dir>\.mctools\lock`.
 - Before updating `installed.json`, the tool creates a backup in `<dir>\.mctools\backups\`.
 - Mods are stored in `<dir>\instances\<profile>\mods\`, keeping the mods for different version profiles separate.
 - Only release versions of Fabric API compatible with the specified Minecraft version are selected. If a newer version becomes available, rerunning the installer stops and asks you to manually remove the old JAR to prevent two versions from coexisting. An old JAR left by a previous incomplete installation will also cause the installer to stop; run `mctools rollback` first.
@@ -291,6 +291,14 @@ The entry point for the automated resource pack downloader. It generates and dow
 - Files are saved as `~/Downloads/VanillaTweaks_MC<entered version>.zip`.
 - To add or remove packs, edit the lists in `src/minecraft_tools/services/resourcepack_manager.py`. Use the website's internal pack names, such as `NoFog`.
 
+## Known Limitations (P0)
+
+- **D8, dependency resolution:** A few combinations of version constraints may be reported as a conflict even though a solution exists. The command currently resolves only Fabric API, so this is unlikely to occur.
+- **R2, installation rollback:** If the program is forcibly terminated after creating a file but before recording it, rollback keeps that file. If it is Fabric API, a later install of a newer version may leave two versions side by side; remove the old JAR manually.
+- **R1, old installation records:** Incomplete installations left by development versions up to and including commit `879e3a1` cannot be rolled back.
+- **Platforms:** macOS and Linux have not been verified. Actual game startup was tested only on the author's own setup with Windows 11 and the official Launcher.
+- **Other untested scenarios:** Older Minecraft versions were only checked for producing an installation plan, not downloaded and launched. Rate limiting (429), server errors (500), and insufficient disk space were tested only with simulations.
+
 ## Future Development Roadmap (P1)
 
 The following items are planned and have not yet been implemented:
@@ -300,6 +308,8 @@ The following items are planned and have not yet been implemented:
 - [ ] Automatically resolve required mods and dependencies.
 - [ ] Deduplicate Fabric API and check version conflicts.
 - [ ] Extend rollback support to failed mod deployments.
+- [ ] Fix D8 (false version conflicts in dependency resolution) and include it in acceptance testing.
+- [ ] Fix R2 (files missed by rollback after forced termination) and include it in acceptance testing.
 - [ ] Complete automated pytest testing and acceptance testing.
 
 Traditional interactive downloads will continue to be supported and will not be removed as the quick installation feature expands.
