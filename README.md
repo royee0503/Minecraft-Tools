@@ -276,7 +276,7 @@ python -m pytest
 - `mods`（必填）：模組清單。`project` 填 Modrinth 的專案代稱（slug）或專案 ID；`name` 是選填的顯示名稱。
 - `loaders`（選填，預設 `["fabric"]`）：要下載哪些 Loader 的版本。
 - `version_types`（選填，預設 `["release"]`）：接受的版本類型，可填 `release`、`beta`、`alpha`。
-- `repository_dir`（選填，預設 `~/Documents/Minecraft Mod Repository`）：下載位置，底下會依 Minecraft 版本建立資料夾。
+- `repository_dir`（選填，預設 `~/Downloads/Minecraft Mod Repository`）：下載位置，底下會依 Minecraft 版本建立資料夾。
 
 ### `vanillatweaks_downloader.py` - Minecraft 材質包下載器（Vanilla Tweaks）
 

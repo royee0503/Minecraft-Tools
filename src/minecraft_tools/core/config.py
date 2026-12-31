@@ -45,7 +45,7 @@ def load_config(path: Path) -> Config:
             raw.get("version_types", ["release"]), "version_types"
         ),
         repository_dir=Path(
-            raw.get("repository_dir", "~/Documents/Minecraft Mod Repository")
+            raw.get("repository_dir", "~/Downloads/Minecraft Mod Repository")
         ).expanduser(),
     )
 

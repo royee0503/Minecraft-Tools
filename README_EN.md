@@ -277,7 +277,7 @@ The traditional interactive downloader does not automatically download required 
 - `mods` (required): The list of mods. Set `project` to a Modrinth project slug or project ID; `name` is an optional display name.
 - `loaders` (optional, default: `["fabric"]`): The mod loaders for which versions should be downloaded.
 - `version_types` (optional, default: `["release"]`): Accepted version types: `release`, `beta`, and `alpha`.
-- `repository_dir` (optional, default: `~/Documents/Minecraft Mod Repository`): The download location. A subdirectory is created for each Minecraft version.
+- `repository_dir` (optional, default: `~/Downloads/Minecraft Mod Repository`): The download location. A subdirectory is created for each Minecraft version.
 
 ### `vanillatweaks_downloader.py` - Minecraft Resource Pack Downloader (Vanilla Tweaks)
 
