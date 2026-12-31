@@ -174,3 +174,22 @@
 ## 2026-12-29 — R1 決定與收尾
 
 - 使用者決定移除 R1 測試並註明不支援，提交並推送到 `refactor/p0-core`。
+
+## 2026-12-31 — P0 合併至 main 與驗收
+
+- **核准**：使用者核准合併到本機 `main`；推送 `main` 另待核准。
+- **合併**：merge commit `8f27fba`（`main` `cc801d9` + `refactor/p0-core` `f0d8df1`），無衝突，合併後內容與分支相同。
+- **合併前文件修正**：預設下載位置改為 `~/Downloads/Minecraft Mod Repository`；README 兩語版本的 clone 指令改用 `main`，補上已知限制。
+- **指令與結果**：`pytest` 在 Python 3.12 與 3.9 各 279 PASS；`ruff check .` 通過。
+- **乾淨副本驗收**（`git archive main`、全新虛擬環境）：
+  - 兩支下載器可啟動並以 `q` 取消（只裝 `requests`）；未重做實際下載。
+  - `pip install -e .` 後 `mctools` 可執行；`install 26.4.1 --loader fabric --dry-run` 通過且未建立目標目錄。
+  - 加上 `--add-profile` 時，因官方 Launcher 執行中而停止（預期的保護行為），本次未驗證成功路徑。
+  - README 兩語版本連到的本地檔案都存在。
+- **本次未執行**：完整遊戲下載、真人啟動（沿用 2026-12-29 的結果）。
+- **已知限制**：
+  - D8：少數版本限制組合可能誤報相依衝突。
+  - R2：建檔與寫入紀錄之間被強制終止時，回滾會保留該檔案。
+  - R1：`879e3a1`（含）以前的未完成安裝無法回滾，不支援。
+  - macOS、Linux 未驗證。
+- **後續**：D8、R2 納入 P1 修正與驗收範圍；本次未開始 P1、未建立 Release。
