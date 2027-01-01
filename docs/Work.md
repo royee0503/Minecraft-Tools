@@ -254,3 +254,13 @@
 - **推送**：`git push -u origin pre/p1-petch`，結束碼 0；遠端新分支指向 `2c3a6fd`，與當時本機一致。本筆紀錄於其後另行提交並推送。
 - **遠端 `main`**：以 `git ls-remote` 查核，仍為 `622ee27`。未合併、未建立 PR 或 Release。
 - 前述「本次未做任何遠端操作」為各該紀錄當時的狀態。
+
+## 2027-01-01 — P1 前置修復合併至 main
+
+- **指示**：使用者指示將 `pre/p1-petch` 合併到 `main` 並推送；取代施工指令中「禁止合併 main、禁止 push」的限制。
+- **合併**：merge commit `adf4640`（`main` `622ee27` + `pre/p1-petch` `cafa37a`，`--no-ff`），無衝突，合併後內容與分支相同。
+- **推送前指令與結果**（Windows、Python 3.12）：`pytest -q -rs` 294 passed；`ruff check src tests` 通過；`git diff --check HEAD^1..HEAD` 通過。
+- **推送**：`git push origin main`，`origin/main` 由 `622ee27` 更新為 `adf4640`。本筆紀錄於其後另行提交並推送。
+- **未執行**：未建立 PR、tag 或 Release，未刪除分支。Python 3.9 的 294 passed 是在分支 `f8f2c17` 上執行（見 `QA_Report.md`）。
+- **仍未驗證**：macOS、Linux（本機）、真實的非硬連結磁碟、斷電耐久性。
+- 前述「`main` 未合併」「等待主任核准」為各該紀錄當時的狀態。
