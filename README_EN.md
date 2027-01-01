@@ -64,6 +64,7 @@ The P0 quick installation command currently sets up only the base game environme
 - Python 3.9 or later.
 - Use Python's built-in `venv` module to create an isolated virtual environment.
 - Internet connection.
+- For quick installation (`mctools install`), the target directory must be on a file system that supports hard links (such as NTFS), and you need permission to create them. exFAT and FAT32 are not supported.
 - Git, if you use the `git clone` commands below.
 - The quick installation instructions for the official Minecraft Launcher are primarily intended for Windows PowerShell. The official Minecraft Launcher must already be installed, opened, and signed into at least once.
 
@@ -197,6 +198,7 @@ Open the Launcher, select the installation profile whose name starts with `mctoo
 ### Installation Options and Safety Mechanisms
 
 - `--dir` is required. A separate test directory is recommended.
+- New files are first written to a `.pending` temporary file in the same directory, then published as hard links so that rollback can confirm they were created by this installation. If a hard link cannot be created, the installation stops with an error.
 - Fabric Loader defaults to the latest stable version. Use `--loader-version` to specify a version.
 - Game files and libraries are verified using SHA-1, while mods are verified using SHA-512 or SHA-1. Some Fabric library hashes are retrieved from the same server as the files themselves and can only protect against transfer corruption. Fabric version configuration files have no official hashes; they are retrieved over HTTPS and checked for the expected version fields. If an existing file does not match the expected content, the installation stops without overwriting or deleting it.
 - If installation fails or you press Ctrl+C, files newly created by that installation are removed. Pre-existing files and files created by other programs are left untouched. Add `--keep-partial` to retain downloaded files for a later retry.
@@ -293,11 +295,13 @@ The entry point for the automated resource pack downloader. It generates and dow
 
 ## Known Limitations (P0)
 
-- **D8, dependency resolution:** A few combinations of version constraints may be reported as a conflict even though a solution exists. The command currently resolves only Fabric API, so this is unlikely to occur.
-- **R2, installation rollback:** If the program is forcibly terminated after creating a file but before recording it, rollback keeps that file. If it is Fabric API, a later install of a newer version may leave two versions side by side; remove the old JAR manually.
-- **R1, old installation records:** Incomplete installations left by development versions up to and including commit `879e3a1` cannot be rolled back.
+- **Hard links:** `mctools install` cannot install to drives that do not support hard links (such as exFAT or FAT32).
+- **Dependency resolution:** The resolver handles the version IDs pinned by dependencies. It is not a general version-range solver and is not guaranteed to cover every dependency combination.
+- **Old installation records:**
+  - For incomplete installations left by P0 versions from before the switch to hard links: if the program was interrupted after creating a file but before recording it, rollback still keeps that file. If it is Fabric API, a later install of a newer version may leave two versions side by side; remove the old JAR manually.
+  - Incomplete installations left by development versions up to and including commit `879e3a1` cannot be rolled back.
 - **Platforms:** macOS and Linux have not been verified. Actual game startup was tested only on the author's own setup with Windows 11 and the official Launcher.
-- **Other untested scenarios:** Older Minecraft versions were only checked for producing an installation plan, not downloaded and launched. Rate limiting (429), server errors (500), and insufficient disk space were tested only with simulations.
+- **Other untested scenarios:** Older Minecraft versions were only checked for producing an installation plan, not downloaded and launched. Rate limiting (429), server errors (500), insufficient disk space, and file systems without hard link support were tested only with simulations. Recovery after power loss has not been verified.
 
 ## Future Development Roadmap (P1)
 
@@ -308,8 +312,6 @@ The following items are planned and have not yet been implemented:
 - [ ] Automatically resolve required mods and dependencies.
 - [ ] Deduplicate Fabric API and check version conflicts.
 - [ ] Extend rollback support to failed mod deployments.
-- [ ] Fix D8 (false version conflicts in dependency resolution) and include it in acceptance testing.
-- [ ] Fix R2 (files missed by rollback after forced termination) and include it in acceptance testing.
 - [ ] Complete automated pytest testing and acceptance testing.
 
 Traditional interactive downloads will continue to be supported and will not be removed as the quick installation feature expands.

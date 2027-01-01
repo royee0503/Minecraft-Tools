@@ -242,3 +242,8 @@
 - **設定檔比對**：`launcher_profiles.json` 執行前後 SHA-256 相同；`launcher_profiles_microsoft_store.json` 前後皆不存在。
 - **觀察**：目前設定檔沒有任何 mctools profile，`instances/fabric-loader-0.20.1-26.4.1` 也不存在，與 2026-12-29 實機驗收時的記錄不同。移除時間與原因未查明。
 - **範圍**：只驗證預覽；未實際寫入 profile、未啟動遊戲。上一節的 BLOCKED 為當時狀態。
+
+## 2027-01-01 — README 更新：硬連結需求與已知限制
+
+- `README.md`、`README_EN.md`：新增硬連結需求與行為說明；已知限制移除 D8、R2 原項目，改列硬連結、相依解析範圍、舊版安裝紀錄及未驗證情境；P1 待辦移除 D8、R2 兩項。
+- 取代前述「README 尚未反映本次修復」的狀態。僅文件變更；`main` 未合併。
