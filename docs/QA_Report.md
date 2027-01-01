@@ -272,3 +272,16 @@ FAIL：0。
 | 官方 Launcher `--add-profile --dry-run` 成功路徑 | PASS | REAL：真實設定檔、唯讀預覽，結束碼 0，設定檔 SHA-256 與存在狀態未變。細節見 `Work.md` |
 
 上表取代本節先前的 BLOCKED。實際寫入 profile 與啟動遊戲本次未執行。
+
+### 使用者實機測試（2027-01-01）
+
+對象：`pre/p1-petch`。指令由使用者執行，Windows 11、NTFS；AI 代理事後唯讀查核資料夾與遊戲紀錄。
+
+| 項目 | 狀態 | 證據 |
+|---|---|---|
+| 隔離目錄完整安裝（`$HOME\mc-test`） | PASS | 真實下載 5492 個檔案（約 621.8 MB）；無 `.pending`、`.part`、鎖檔；交易狀態 `committed` |
+| 強制終止後回滾（`$HOME\mc-test2`） | PASS | 殘留鎖檔時拒絕；手動移除後回滾 1 個安裝、移除 2783 個檔案；`.mctools` 以外無任何檔案，無 `.pending`、`.part` |
+| `--add-profile` 實際寫入 `.minecraft` | PASS | 下載 1 個檔案，新增 mctools 設定，原設定檔已備份 |
+| 官方 Launcher 啟動並建立、進入世界 | PASS | 使用者回報；`latest.log` 顯示 26.4.1、Fabric Loader 0.20.1、fabric-api 0.170.1+26.4.1 及整合伺服器啟動，無 FATAL、無 crash report；profile `lastUsed` 晚於建立時間 |
+
+未確認：`mc-test` 重跑新增 0 個（未提供輸出）。不支援硬連結的真實磁碟、Python 3.9、macOS、Linux、斷電耐久性未測。

@@ -212,6 +212,27 @@ Open the Launcher, select the installation profile whose name starts with `mctoo
 - The new profile uses a separate directory at `<dir>\instances\<profile>\`. Existing world saves, mods, and game settings do not appear in the new environment.
 - When you no longer need the profile, delete it from the Installations tab in the Launcher. Deleting the profile is not the same as removing the downloaded game files.
 
+### Rolling Back an Incomplete Installation
+
+Use `rollback` to clean up an incomplete installation after a forced termination (such as closing the terminal window), or after using `--keep-partial` if you do not plan to resume. Use the same `--dir` as the installation; the examples below use `D:\mc-test`:
+
+```powershell
+.\.venv\Scripts\mctools rollback --dir D:\mc-test
+```
+
+The tool's messages are in Traditional Chinese.
+
+- On success it prints `已回滾 N 個未完成的安裝，移除 M 個檔案。` (rolled back N incomplete installations and removed M files). If there is nothing to clean up, it prints `沒有未完成的安裝。` (no incomplete installations).
+- A forced termination may leave a lock file behind, producing the message `另一個 mctools 可能正在使用此目錄` (another mctools may be using this directory). **First make sure no other mctools process is working on this directory**, then delete the lock file and run the rollback again:
+
+  ```powershell
+  Remove-Item D:\mc-test\.mctools\lock
+  .\.venv\Scripts\mctools rollback --dir D:\mc-test
+  ```
+
+- If you installed with `--add-profile`, close the official Launcher before rolling back.
+- `rollback` is not an uninstaller: successfully completed installations are not removed. Files modified after installation, or that cannot be confirmed as created by that installation, are kept.
+
 ## Safety Principles
 
 The following describes how the two standalone downloaders protect files. For the quick installer's safety mechanisms, see the installation guide above.

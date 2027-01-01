@@ -211,6 +211,25 @@ python -m venv .venv
 - 新設定使用獨立資料夾 `<dir>\instances\<版本設定>\`，原有的存檔、模組與遊戲設定不會出現在裡面。
 - 不需要該啟動設定時，在 Launcher 的「安裝」頁面刪除該設定即可。刪除設定不等同於清除已下載的遊戲檔案。
 
+### 回滾未完成的安裝
+
+安裝被強制終止（例如直接關閉終端機視窗），或用了 `--keep-partial` 但不打算接續時，用 `rollback` 清除未完成的安裝。`--dir` 要和安裝時相同；以下以 `D:\mc-test` 為例：
+
+```powershell
+.\.venv\Scripts\mctools rollback --dir D:\mc-test
+```
+
+- 成功時顯示「已回滾 N 個未完成的安裝，移除 M 個檔案。」；沒有可清除的項目時顯示「沒有未完成的安裝。」
+- 強制終止後可能殘留鎖檔，顯示「另一個 mctools 可能正在使用此目錄」。**請先確認沒有其他 mctools 正在操作這個目錄**，再刪除鎖檔並重新回滾：
+
+  ```powershell
+  Remove-Item D:\mc-test\.mctools\lock
+  .\.venv\Scripts\mctools rollback --dir D:\mc-test
+  ```
+
+- 若安裝時加了 `--add-profile`，請先關閉官方 Launcher 再回滾。
+- `rollback` 不是解除安裝，已成功完成的安裝不會被移除。安裝後被修改過、或無法確認是本次建立的檔案會保留。
+
 ## 安全原則
 
 以下說明兩支獨立下載器的檔案保護機制；懶人包安裝的安全機制請見上方安裝教學。
