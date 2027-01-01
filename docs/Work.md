@@ -232,3 +232,13 @@
   - D8 只處理指定版本 ID 的限制，不是一般版本範圍求解器。
   - `README.md`、`README_EN.md` 仍將 D8、R2 列為已知限制與待辦，也未說明硬連結需求。
 - **下一步**：等待主任核准。未合併 `main`，本次未做任何遠端操作。
+
+## 2027-01-01 — P1 前置修復：Launcher dry-run 補驗
+
+- **前提**：使用者回報 Minecraft 與 Launcher 已關閉；執行前查無 `Minecraft*`、`java`、`javaw` 程序。
+- **程式**：`pre/p1-petch`（修復提交 `c1fd2e7`、`d9f2d47`；其後僅文件提交）。
+- **指令**：`python -m minecraft_tools install 26.4.1 --loader fabric --add-profile --dir "$env:APPDATA\.minecraft" --dry-run`
+- **結果**：PASS，結束碼 0。Minecraft 26.4.1、Fabric Loader 0.20.1、Fabric API 0.170.1+26.4.1；Launcher 設定顯示「將新增」；顯示「dry-run：未寫入任何檔案」，無衝突或停止訊息。
+- **設定檔比對**：`launcher_profiles.json` 執行前後 SHA-256 相同；`launcher_profiles_microsoft_store.json` 前後皆不存在。
+- **觀察**：目前設定檔沒有任何 mctools profile，`instances/fabric-loader-0.20.1-26.4.1` 也不存在，與 2026-12-29 實機驗收時的記錄不同。移除時間與原因未查明。
+- **範圍**：只驗證預覽；未實際寫入 profile、未啟動遊戲。上一節的 BLOCKED 為當時狀態。
