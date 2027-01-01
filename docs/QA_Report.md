@@ -285,3 +285,15 @@ FAIL：0。
 | 官方 Launcher 啟動並建立、進入世界 | PASS | 使用者回報；`latest.log` 顯示 26.4.1、Fabric Loader 0.20.1、fabric-api 0.170.1+26.4.1 及整合伺服器啟動，無 FATAL、無 crash report；profile `lastUsed` 晚於建立時間 |
 
 未確認：`mc-test` 重跑新增 0 個（未提供輸出）。不支援硬連結的真實磁碟、Python 3.9、macOS、Linux、斷電耐久性未測。
+
+### Python 3.9 補測（2027-01-01）
+
+- 對象：`pre/p1-petch`，`f8f2c17`。Windows 11、Python 3.9.25、pytest 8.4.2、Ruff 0.17.8、requests 2.32.5；以 uv 在暫存目錄另建虛擬環境，停用 pytest 外部插件自動載入。
+
+| 指令 | 狀態 | 結果 |
+|---|---|---|
+| `pytest -q -rs -p no:cacheprovider` | PASS | 294 passed、0 failed、0 skipped |
+| `pytest -q -p no:cacheprovider -k "r2_ or d8_"` | PASS | 15 passed |
+| `ruff check --no-cache src tests` | PASS | 通過 |
+
+上表取代本節先前的「Python 3.9 未測／未執行」。macOS、Linux、真實的非硬連結磁碟、斷電耐久性仍未測。
