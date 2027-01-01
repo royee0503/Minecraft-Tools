@@ -14,7 +14,7 @@ from typing import Any, Callable
 
 import requests
 
-from ..core.exceptions import InstallError
+from ..core.exceptions import DownloadError, InstallError
 from ..infrastructure.checksum import find_mismatch
 from ..infrastructure.download_manager import download_file
 from ..infrastructure.filesystem import safe_join, write_new
@@ -255,7 +255,7 @@ def install(
         transaction.adopted = _plan_paths(plan)
         try:
             done = _download_all(
-                plan, root, missing, progress, session_factory, transaction.published,
+                plan, root, missing, progress, session_factory, transaction,
             )
             transaction.write_record()
             transaction.commit()
@@ -289,15 +289,19 @@ def _download_all(
     missing: list[FileTask | Document],
     progress: Callable[[int, int], None],
     session_factory: Callable[[], requests.Session] | None,
-    published: Callable[[str], None],
+    transaction: transactions.Transaction,
 ) -> int:
     local = threading.local()
 
     def fetch(task: FileTask) -> None:
         if not hasattr(local, "session"):
             local.session = (session_factory or new_session)()
-        download_file(_file_info(task), safe_join(root, task.path), local.session)
-        published(task.path)
+        try:
+            transaction.create(task.path, lambda stage: download_file(
+                _file_info(task), stage, local.session
+            ))
+        except FileExistsError as exc:
+            raise DownloadError(f"檔案已存在，未覆蓋：{task.path}") from exc
 
     final = set(plan.final) | set(plan.documents)
     done = 0
@@ -329,8 +333,7 @@ def _download_all(
     for item in plan.final + plan.documents:
         if item in missing:
             if isinstance(item, Document):
-                write_new(safe_join(root, item.path), item.content)
-                published(item.path)
+                transaction.create(item.path, lambda stage, doc=item: write_new(stage, doc.content))
             else:
                 fetch(item)
             done += 1

@@ -16,13 +16,13 @@ import os
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from ..core.exceptions import InstallError
 from ..infrastructure.backup_manager import backup_file
 from ..infrastructure.checksum import find_mismatch
-from ..infrastructure.filesystem import replace_file, safe_join
+from ..infrastructure.filesystem import replace_file, safe_join, write_new
 from ..models.install import Document, FileTask
 
 STATE_DIR = ".mctools"
@@ -78,12 +78,21 @@ def _save(path: Path, data: dict) -> None:
     replace_file(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
+def _stage(path: Path, journal: Path) -> Path:
+    # 同目錄確保暫存檔與正式檔位於同一個檔案系統。
+    key = hashlib.sha256(path.name.encode("utf-8")).hexdigest()[:24]
+    return path.with_name(f".{journal.stem}.{key}.pending")
+
+
 def supersede_pending(root: Path, adopted: set[str]) -> None:
     """
     安裝成功後，它用到的檔案（adopted）不可再被先前未完成的交易回滾。
     用不到的檔案仍留在那些交易裡，之後可用 rollback 清除。
     """
     for path, data in pending(root):
+        for entry in data.get("created", []):
+            if entry.get("path") in adopted and data.get("staged"):
+                _stage(safe_join(root, entry["path"]), path).unlink(missing_ok=True)
         rest = {
             key: [e for e in data.get(key, []) if e.get("path") not in adopted]
             for key in ("created", "replaced")
@@ -100,6 +109,20 @@ class Transaction:
         self._record: tuple[str, bytes | None, bytes] | None = None
         self.adopted: set[str] = set()  # 成功後由本次安裝接手的路徑
         self._log_lock = threading.Lock()
+
+    def create(self, relative: str, write: Callable[[Path], None]) -> None:
+        """先完成暫存檔，再用硬連結發布。紀錄成功之前保留可驗證的檔案身分。"""
+        path = safe_join(self.root, relative)
+        stage = _stage(path, self.path)
+        write(stage)
+        try:
+            os.link(stage, path)
+        except FileExistsError:
+            raise
+        except OSError as exc:
+            raise InstallError(f"無法以硬連結建立 {relative}，請檢查權限與檔案系統：{exc}") from exc
+        self.published(relative)
+        stage.unlink()
 
     def published(self, relative: str) -> None:
         """記下一個確實由本次交易建立的檔案（下載執行緒會同時呼叫）。"""
@@ -154,7 +177,7 @@ class Transaction:
                 dirs.add(parent.relative_to(root).as_posix())
 
         path = root / STATE_DIR / "transactions" / f"{name}.json"
-        data = {"status": "in_progress", "created": created, "replaced": replaced,
+        data = {"status": "in_progress", "staged": True, "created": created, "replaced": replaced,
                 "dirs": sorted(dirs)}
         _save(path, data)
         transaction = cls(root, path, data)
@@ -168,9 +191,10 @@ class Transaction:
         path = safe_join(self.root, relative)
         if _read(path) != original:
             raise InstallError(f"{relative} 在安裝期間被其他程式修改，停止寫入")
-        replace_file(path, new)
         if original is None:
-            self.published(relative)
+            self.create(relative, lambda stage: write_new(stage, new))
+        else:
+            replace_file(path, new)
         for entry in self.data["replaced"]:
             entry["written"] = True
         _save(self.path, self.data)
@@ -209,22 +233,39 @@ class Transaction:
         published = self._published_paths()
         parents = set()
         for entry in self.data.get("created", []):
+            stage = None
+            retry = False
             try:
                 path = safe_join(self.root, entry["path"])
-                parents.add((path.parent, path.name))
+                if self.data.get("staged"):
+                    stage = _stage(path, self.path)
+                    parents.add((stage.parent, stage.name))
+                else:
+                    parents.add((path.parent, path.name))
                 if not path.exists():
                     continue
-                if entry["path"] not in published:
+                confirmed = entry["path"] in published
+                if stage and stage.exists():
+                    confirmed = not stage.is_symlink() and stage.samefile(path)
+                if not confirmed or path.is_symlink():
                     unconfirmed.append(f"{entry['path']}（無法確認是本次建立，保留）")
                     continue
                 info = {"size": entry.get("size"), "hashes": entry}
                 if find_mismatch(path, info, path.name):
+                    retry = True
                     kept.append(f"{entry['path']}（內容已被修改，保留）")
                     continue
                 path.unlink()
                 removed += 1
             except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                retry = True
                 kept.append(f"{entry.get('path')}（{exc}）")
+            finally:
+                if stage is not None and not retry:
+                    try:
+                        stage.unlink(missing_ok=True)
+                    except OSError as exc:
+                        kept.append(f"{stage}（{exc}）")
 
         from . import launcher_manager  # 延後匯入：launcher_manager 也使用本模組
 

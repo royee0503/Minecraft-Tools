@@ -164,6 +164,9 @@ def test_recover_after_hard_kill(setup, tmp_path):
     _, plan = setup
     missing, _ = vm.inspect(plan, tmp_path)
     transaction = tx.Transaction.begin(tmp_path, missing, mm.planned_record(plan, tmp_path))
+    # Legacy P0 journal and temporary filename.
+    transaction.data.pop("staged", None)
+    tx._save(transaction.path, transaction.data)
     transaction.published("libraries/a/lib.jar")
     lib = tmp_path / "libraries" / "a" / "lib.jar"
     lib.parent.mkdir(parents=True)
@@ -229,3 +232,99 @@ def test_failed_save_keeps_old_record(tmp_path, monkeypatch):
         mm.save_installed(tmp_path, {"b": "b.jar"})
     assert mm.load_installed(tmp_path) == {"a": "a.jar"}
     assert [p.name for p in tmp_path.iterdir() if p.is_file()] == ["installed.json"]
+
+
+def _r2_exit(root, target):
+    """Exit without unwinding the installer or flushing a publication record."""
+    import os
+
+    from fixtures.mojang import FakeMojang
+
+    server = FakeMojang()
+    plan = vm.build_plan(server, "1.0", ("windows", "x86_64", "10.0"))
+    original = tx.Transaction.published
+
+    def interrupt(self, relative):
+        if relative == target and (root / relative).is_file():
+            os._exit(77)
+        original(self, relative)
+
+    tx.Transaction.published = interrupt
+    if target == "installed.json":
+        tx.Transaction.begin(root, [], (target, None, b"{}")).write_record()
+    else:
+        vm.install(plan, root, session_factory=lambda: server)
+
+
+@pytest.mark.parametrize("target", ["libraries/a/lib.jar", "installed.json"])
+def test_r2_process_exit(tmp_path, target):
+    import multiprocessing
+
+    child = multiprocessing.get_context("spawn").Process(target=_r2_exit, args=(tmp_path, target))
+    child.start()
+    child.join(15)
+    if child.is_alive():
+        child.kill()
+        child.join()
+    assert child.exitcode == 77
+    assert (tmp_path / target).exists()
+    # The original CLI requires manual lock removal after confirming process death.
+    (tmp_path / ".mctools/lock").unlink(missing_ok=True)
+    count, removed, kept = tx.rollback_pending(tmp_path)
+    assert count == 1 and removed >= 1 and not kept
+    assert files(tmp_path) == []
+    assert tx.rollback_pending(tmp_path) == (0, 0, [])
+
+
+@pytest.mark.parametrize("change", ["none", "modified", "foreign"])
+def test_r2_document(setup, tmp_path, monkeypatch, change):
+    target = setup[1].documents[0].path
+    original = tx.Transaction.published
+
+    def interrupt(self, relative):
+        if relative == target:
+            raise KeyboardInterrupt
+        original(self, relative)
+
+    monkeypatch.setattr(tx.Transaction, "published", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        install(setup, tmp_path, keep_partial=True)
+    path = tmp_path / target
+    if change == "modified":
+        path.write_bytes(b"changed")
+    if change == "foreign":
+        data = path.read_bytes()
+        path.unlink()
+        path.write_bytes(data)
+    before = path.read_bytes()
+    _, _, kept = tx.rollback_pending(tmp_path)
+    if change == "none":
+        assert not kept and not path.exists()
+    else:
+        assert kept and path.read_bytes() == before
+
+
+def test_r2_no_hard_links(tmp_path, monkeypatch):
+    def unsupported(*args):
+        raise OSError("unsupported")
+
+    monkeypatch.setattr(tx.os, "link", unsupported)
+    transaction = tx.Transaction.begin(tmp_path, [], ("installed.json", None, b"{}"))
+    with pytest.raises(InstallError, match="硬連結"):
+        transaction.write_record()
+    assert tx.rollback_pending(tmp_path) == (1, 0, [])
+    assert not files(tmp_path)
+
+
+def test_r2_adoption_after_interruption(tmp_path, monkeypatch):
+    transaction = tx.Transaction.begin(tmp_path, [], ("installed.json", None, b"{}"))
+
+    def interrupt(relative):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(transaction, "published", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        transaction.write_record()
+    tx.supersede_pending(tmp_path, {"installed.json"})
+    assert tx.rollback_pending(tmp_path) == (0, 0, [])
+    assert files(tmp_path) == ["installed.json"]

@@ -148,3 +148,28 @@ def test_malformed_data():
 def test_direct_request_after_dependency_is_marked_direct():
     result = run(["a", "c"], version("a", deps=[req("c")]), version("c"))
     assert [m.required_by for m in result.mods] == [None, None]
+
+
+@pytest.mark.parametrize("roots", [["a", "b"], ["b", "a"], ["q", "a", "b"]])
+@pytest.mark.parametrize("replacement", ["q-2", None])
+def test_d8_discard_constraints_from_replaced_parent(roots, replacement):
+    result = run(roots, version("a", deps=[req("q"), req("p")]),
+                 version("b", deps=[req("p", "p-1")]),
+                 version("p", "2", deps=[req("q", "q-1")]),
+                 version("p", "1", deps=[req("q", replacement)]),
+                 version("q", "2"), version("q", "1"))
+    assert sorted(ids(result)) == ["a-1", "b-1", "p-1", "q-2"]
+
+
+def test_d8_conflicting_pins_before_parent_replacement():
+    result = run(["a", "b"], version("a", deps=[req("p"), req("q", "q-2")]),
+                 version("b", deps=[req("p", "p-1")]),
+                 version("p", "2", deps=[req("q", "q-1")]),
+                 version("p", "1"), version("q", "2"), version("q", "1"))
+    assert sorted(ids(result)) == ["a-1", "b-1", "p-1", "q-2"]
+
+
+def test_d8_oscillating_pins_terminate():
+    with pytest.raises(DependencyError, match="版本衝突"):
+        run(["p"], version("p", "2", deps=[req("p", "p-1")]),
+            version("p", "1", deps=[req("p", "p-2")]))
