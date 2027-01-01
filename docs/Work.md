@@ -193,3 +193,42 @@
   - R1：`879e3a1`（含）以前的未完成安裝無法回滾，不支援。
   - macOS、Linux 未驗證。
 - **後續**：D8、R2 納入 P1 修正與驗收範圍；本次未開始 P1、未建立 Release。
+
+## 2026-12-31 — 推送 P0 至 main（補記）
+
+- 上一節記錄當時「推送 `main` 另待核准」。之後 `main`（`622ee27`）已於 2026-12-31 20:01 推送至 `origin`。
+- 依據：本機 `refs/remotes/origin/main` 的 reflog（`update by push`）。本次未 fetch，未查核遠端目前狀態。
+
+## 2027-01-01 — P1 前置修復：R2、D8
+
+- **分支與基準**：`pre/p1-petch`，自本機 `main` `622ee2775c5b92afaebc05d8e1049309216e5150` 建立。施工開始時分支已存在，reflog 只有建立紀錄、與 `main` 同一 commit，因此直接沿用。
+- **補丁包**：v0.3，實際位於使用者的 `Downloads` 目錄（不是專案同層）；SHA256SUMS 17/17 相符；未納入版控。
+- **提交**：`c1fd2e7`（FIX-001 R2）、`d9f2d47`（FIX-002 D8）。皆以 `git am` 套用，未修改補丁內容。
+- **R2 根因與修復**：原本建檔後才寫 `.published`，中間被終止就失去歸屬證據。現在先寫同目錄暫存檔，以硬連結建立正式檔，寫入紀錄後才移除暫存檔；回滾時比對是否同一檔案、大小與雜湊。
+- **D8 根因與修復**：解析器沿用已換掉的上層版本所帶來的限制。現在每輪只保留仍可達的指定版本，限制狀態重複時停止並回報衝突。
+- **環境**：Windows 11（10.0.26300）、TEMP 位於 NTFS、Python 3.12.10、pytest 9.2.0、Ruff 0.17.8、requests 2.34.2（`.venv`）、`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`。
+- **指令與結果**（結束碼皆為 0，0 failed、0 skipped）：
+
+| 階段 | 指令 | 結果 |
+|---|---|---|
+| 原始基準 | `python -m pytest -q -rs` | 279 passed |
+| R2 後 | `pytest tests/unit/test_transaction.py -v` | 26 passed |
+| R2 後 | `pytest -v -k "r2_"` | 7 passed |
+| R2 後 | `pytest -q -rs` | 286 passed |
+| D8 後 | `pytest tests/unit/test_dependency_resolver.py -v` | 35 passed |
+| D8 後 | `pytest -v -k "d8_"` | 8 passed |
+| D8 後、最終 | `pytest -q -rs`（各一次） | 294 passed |
+| 最終 | `pytest -v -k "r2_ or d8_"` | 15 passed |
+| 最終 | `pytest tests/unit/test_qa_defects.py::test_junction_escape_rejected -vv` | 1 passed |
+| 基準、最終 | `ruff check src tests` | 通過 |
+| 最終 | `git diff --check main..HEAD` | 通過 |
+
+- **範圍**：`main..HEAD` 的兩個修復提交變更 5 個檔案（+215 / −41）。
+- **Launcher 預覽**：**BLOCKED**。施工當下 Minecraft 26.4.1（多人遊戲中）與官方 Launcher 皆在執行；依指令不強制關閉，未執行 `--add-profile --dry-run`，也未比對設定檔 SHA-256。
+- **未執行**：Python 3.9、macOS、Linux（本機）、真實下載與安裝、真人啟動、斷電耐久性。
+- **限制與風險**：
+  - 安裝需要檔案系統支援硬連結；不支援（例如 exFAT）時會停止並報錯。此為相容性變更。
+  - 舊 P0 交易已遺失的歸屬證據無法補回。強制終止後仍需手動移除 lock 再 `rollback`。
+  - D8 只處理指定版本 ID 的限制，不是一般版本範圍求解器。
+  - `README.md`、`README_EN.md` 仍將 D8、R2 列為已知限制與待辦，也未說明硬連結需求。
+- **下一步**：等待主任核准。未合併 `main`，本次未做任何遠端操作。

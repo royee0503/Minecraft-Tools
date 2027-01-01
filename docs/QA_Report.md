@@ -236,3 +236,31 @@
 
 - R1 依使用者決定不支援，對應測試已移除，README 與 Architecture 已註明。
 - 使用者已實機啟動 mctools 新增的設定並判定通過（見 `Work.md`）。上文的 BLOCKED 為複測當時狀態。
+
+---
+
+## P1 前置修復複測（2027-01-01）
+
+- 對象：分支 `pre/p1-petch`，修復提交 `c1fd2e7`（R2）、`d9f2d47`（D8）；基準 `main` `622ee27`。
+- 執行者：AI 代理（不是真人驗收）。
+- 環境：Windows 11、NTFS 暫存目錄、Python 3.12.10、pytest 9.2.0、Ruff 0.17.8。指令與各階段數字見 `Work.md`。
+- 以上 §1–§9 的原始描述與歷史結果保留不改。
+
+| 項目 | 狀態 | 性質與證據 |
+|---|---|---|
+| 原始基準 279 項 | PASS | 279 passed |
+| R2：下載檔、`installed.json` 建立後程序退出 | PASS | 子程序 `os._exit(77)`，NTFS 上回滾清除，重複回滾無副作用（假伺服器） |
+| R2：版本文件中斷、內容修改、外來同內容替換檔 | PASS | 中斷以注入方式模擬；修改與外來檔案保留 |
+| R2：不支援硬連結時停止 | PASS | MOCK（`os.link` 丟出 `OSError`）；未在真實的非 NTFS 磁碟測試 |
+| R2：後續安裝接手後舊交易不刪除 | PASS | `test_r2_adoption_after_interruption` |
+| D8：上層換版、撤銷指定版本、根項目順序、反覆切換 | PASS | MOCK，8 個 `d8_` 案例 |
+| D8：真正的版本衝突仍阻擋 | PASS | MOCK，`test_two_different_pins_conflict` |
+| NTFS junction 越界防護 | PASS | 本機檔案系統，單獨執行，未跳過 |
+| 完整套件 | PASS | 294 passed、0 skipped |
+| Ruff、`git diff --check` | PASS | |
+| 官方 Launcher `--add-profile --dry-run` 成功路徑 | **BLOCKED** | Minecraft 與官方 Launcher 執行中，未執行 |
+| Python 3.9、macOS、Linux、真實下載、真人啟動 | 未執行 | |
+
+FAIL：0。
+
+剩餘風險：安裝新增硬連結需求；舊 P0 交易的歸屬證據無法補回；未驗證斷電耐久性；D8 不是一般版本範圍求解器；README 尚未反映本次修復。
