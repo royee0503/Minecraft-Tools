@@ -350,3 +350,20 @@ OPT-03 已提交於本機 `4e225c3`。主任核准本部分與真實下載，並
 - **僅有自動化、未做實機**：活躍寫入者、舊格式鎖、預覽後變更、回滾中再中斷等負向情境。
 - **OPT-04 未完成**：QA-27/P0 官方 Launcher 冒煙、主任探索式測試（QA-38）、傳統下載器實機回歸。P1-A 尚未通過，P1-B 仍未開放。
 - **原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\OPT-04\qa46\`。
+
+## 2027-01-02 — P1-OPT-04：QA-27/P0 官方 Launcher 冒煙（ACCEPTANCE，部分）
+
+- **正常安裝路徑：PASS**。`install 26.4 --loader fabric --add-profile`（`a95f8d1`）結束碼 0，下載 2 檔（約 1.8 MB）。只新增 profile `mctools-fabric-loader-0.20.1-26.4`，其他 profile 與設定不變；安裝前記錄的 1186 個使用者檔案（存檔、設定、instance）安裝及啟動後雜湊不變。主任以官方 Launcher 啟動、建立並進入世界；log 顯示 Minecraft 26.4、Fabric Loader 0.20.1、Fabric API 0.170.1+26.4.1、Java 25，無 ERROR／FATAL、無 crash report，正常存檔離開。
+- **復原後啟動路徑：未執行，待主任決定**。需在真實 `.minecraft` 刻意中斷，與計畫「禁止對正式遊戲資料造故障」衝突。
+- **替代證據**：QA-46 復原重裝的 `case-y` 與真實 `.minecraft` 比對 5492 檔，5491 檔雜湊相同；另 1 檔 Fabric 版本 JSON 僅 `time`、`releaseTime` 不同。這不是啟動驗收。
+- **觀察**：26.3、26.2、26.1.2 預覽因 `.minecraft` 既有檔案與官方內容不符而停止（依設計不覆蓋）；未修改那些檔案。
+- **原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\OPT-04\qa27\`；內含 Launcher 設定備份，不得提交。
+
+## 2027-01-02 — P1-OPT-04：傳統下載器實機回歸（REAL）
+
+主任接受以檔案比對替代「復原後啟動」（QA-27/P0 該路徑未實際啟動）。本節使用 `a95f8d1` 的程式，下載位置改指向 `C:\Users\royee\mc-test-p1\downloader`，各執行兩次，輸入由管線提供。
+
+- **Modrinth（26.4、Fabric、release）**：兩次結束碼 0。第一次下載 15／17、尚未更新 1（World Edit 僅 beta）、錯誤 1（`wi-zoom`）；第二次已存在略過 15，JAR 與 `installed.json` 雜湊不變，無 `.part`。
+- **Vanilla Tweaks（26.4）**：兩次結束碼 0，ZIP 內含 125／125；第二次另存 ` (1).zip`，第一份雜湊不變。
+- **發現（未修改）**：`mods.json` 的 `wi-zoom` 專案在 Modrinth API 回 404（專案本身不存在或未公開）；該模組每次都會列為錯誤，整體結束碼仍為 0。
+- **原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\OPT-04\downloader\`。
