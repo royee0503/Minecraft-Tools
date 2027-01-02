@@ -309,3 +309,17 @@
 - **交付給 OPT-02/03 的契約**：`ask_game_version()` 只回傳清單中確認過的版本或 None（取消）；`get_known_game_versions()` 不回傳空集合。
 - **測試**：新增 `tests/unit/test_input_validation.py` 30 案。修改前 24 FAIL、6 PASS；修改後 Python 3.12.10、3.9.25 各 324 passed、0 skipped，R2／D8 15 項與 junction 通過，`ruff check src tests`、`git diff --check` 通過。既有測試未修改。
 - **限制**：全部為 MOCK，未做真實網路、實機或 Launcher 驗證。未 commit、未 push。
+
+## 2027-01-02 — P1-OPT-02 下載與交易防護（服務層）
+
+OPT-01 已提交於本機 `0f66f1d`（未 push）。主任核准三項建議後施工；本階段尚未 commit。
+
+- **鎖**：保留 `.mctools/lock`（改存格式 2 與識別碼），另由寫入者持有 `lock.guard` 的作業系統鎖。只有 `takeover=True` 能接手原寫入者已結束的新格式鎖；舊 PID、空白、損壞鎖一律阻擋。既有 `mctools rollback` 行為不變。鎖與交易路徑加上 junction 檢查。
+- **復原服務**：`services/recovery.py` 的 `preview()`／`recover()`，結果為 complete、partial、changed、blocked、failed。判斷邏輯與 `Transaction.rollback` 共用。
+- **接續安裝**：journal 新增 `keep_partial`；僅 `in_progress` 且有此欄位者視為可接續。`install(require_recovered=True)` 供 OPT-03 在取得新鎖後重檢。
+- **傳統 Modrinth**：`services/mod_folder.py` 資料夾鎖，下載前記錄暫存檔名；只清除有紀錄的暫存檔，維持逐項提交；正常結束不留 `.mctools`。
+- **Vanilla Tweaks**：`leftover_downloads()` 只回報，不清除。
+- **測試**：新增 `tests/unit/test_recovery.py` 28 案（含真實子程序結束與終止）。Python 3.12.10、3.9.25 各 352 passed、0 skipped；R2／D8 15 項、junction、Ruff、`git diff --check` 通過；新測試在 3.12 重複 10 次無失敗。既有測試未修改。
+- **交給 OPT-03**：Y/n 提示與三入口分派；`install()` 傳 `require_recovered=True`；復原檢查須早於 `inspect`。接上之前，傳統下載器被強制終止後重跑會因殘鎖停止，需手動刪除鎖檔。
+- **未涵蓋**：QA-31 的中斷清理（僅回報）；QA-33、34 的實機項目；journal 無 `fsync`，斷電耐久性未驗證；網路磁碟的檔案鎖未驗證。
+- **已知限制**：只剩無法確認歸屬的檔案時 journal 仍標 `rolled_back`（沿用原行為），僅能由 partial 結果得知。

@@ -238,20 +238,28 @@ def install(
     session_factory: Callable[[], requests.Session] | None = None,
     keep_partial: bool = False,
     notify: Callable[[str], None] = lambda message: None,
+    require_recovered: bool = False,
 ) -> int:
     """
     下載缺少的檔案，回傳新增數量。
     既有檔案不覆蓋；有任何一個衝突就在下載前停止。
     中途失敗或中斷時回滾本次新增的檔案；keep_partial 時保留，可重新執行接續。
+    require_recovered 時，取得鎖後若仍有需要復原的交易就停止。
     """
     _checked_missing(plan, root)  # 有問題就在寫入任何東西（含鎖定檔）之前停止
     with transactions.lock(root):
+        if require_recovered and any(
+            not transactions.resumable(data) for _, data in transactions.pending(root)
+        ):
+            raise InstallError("仍有未完成的安裝需要先復原，未下載任何檔案。")
         missing = _checked_missing(plan, root)  # 取得鎖之後再確認一次
         record = planned_record(plan, root)
         if not missing and not record:
             transactions.supersede_pending(root, _plan_paths(plan))
             return 0
-        transaction = transactions.Transaction.begin(root, missing, record)
+        transaction = transactions.Transaction.begin(
+            root, missing, record, keep_partial=keep_partial,
+        )
         transaction.adopted = _plan_paths(plan)
         try:
             done = _download_all(

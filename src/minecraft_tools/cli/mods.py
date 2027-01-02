@@ -10,7 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from ..core.config import load_config, safe_version_folder
-from ..core.exceptions import ModrinthError
+from ..core.exceptions import InstallError, ModrinthError
 from ..infrastructure.filesystem import replace_text
 from ..models.mods import (
     RESULT_ERROR,
@@ -21,6 +21,7 @@ from ..models.mods import (
     ModResult,
 )
 from ..providers.modrinth import get_known_game_versions, get_project_names
+from ..services import mod_folder
 from ..services.mod_manager import (
     backup_invalid_installed,
     count_by_result,
@@ -187,31 +188,35 @@ def run(config_path: Path) -> int:
     ]
     known_ids = set(get_project_names(listed_projects))
 
-    backup = backup_invalid_installed(folder)
-    if backup:
-        print(f"提醒：installed.json 損壞，已備份為 {backup.name}，本次重新建立紀錄。\n")
-    installed = {} if backup else load_installed(folder)
-    results: list[ModResult] = []
-    total = len(config.mods)
+    with mod_folder.session(folder) as temps:
+        backup = backup_invalid_installed(folder)
+        if backup:
+            print(f"提醒：installed.json 損壞，已備份為 {backup.name}，本次重新建立紀錄。\n")
+        installed = {} if backup else load_installed(folder)
+        results: list[ModResult] = []
+        total = len(config.mods)
 
-    try:
-        for index, mod in enumerate(config.mods, start=1):
-            if not isinstance(mod, dict) or not mod.get("project"):
-                print(f"[{index}/{total}] 略過：模組設定缺少 project。")
-                results.append(ModResult("unknown", RESULT_ERROR, "設定錯誤：缺少 project"))
-                continue
+        try:
+            for index, mod in enumerate(config.mods, start=1):
+                if not isinstance(mod, dict) or not mod.get("project"):
+                    print(f"[{index}/{total}] 略過：模組設定缺少 project。")
+                    results.append(ModResult("unknown", RESULT_ERROR, "設定錯誤：缺少 project"))
+                    continue
 
-            print(f"[{index}/{total}] {mod.get('name', mod['project'])} ({mod['project']})")
-            result = process_mod(mod, game_version, config, folder, installed, known_ids)
-            print_result(result)
-            results.append(result)
+                print(f"[{index}/{total}] {mod.get('name', mod['project'])} ({mod['project']})")
+                result = process_mod(
+                    mod, game_version, config, folder, installed, known_ids, temps.record,
+                )
+                print_result(result)
+                results.append(result)
 
-            time.sleep(REQUEST_DELAY)
-    finally:
-        # 就算中途按 Ctrl+C，已經下載的檔案也要記錄下來。
-        save_installed(folder, installed)
+                time.sleep(REQUEST_DELAY)
+        finally:
+            # 就算中途按 Ctrl+C，已經下載的檔案也要記錄下來。
+            save_installed(folder, installed)
 
-    report_path = write_report(folder, game_version, config, results)
+        report_path = write_report(folder, game_version, config, results)
+
     print_summary(results, report_path)
 
     # 尚未更新、已存在都不算錯誤，正常結束回傳 0。
@@ -222,7 +227,7 @@ def main(config_path: Path) -> int:
     """執行並把預期內的錯誤轉成結束碼。"""
     try:
         return run(config_path)
-    except (ModrinthError, OSError) as exc:
+    except (InstallError, ModrinthError, OSError) as exc:
         print(f"\n程式停止：{exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

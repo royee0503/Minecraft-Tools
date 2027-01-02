@@ -27,6 +27,7 @@ from ..models.install import Document, FileTask
 
 STATE_DIR = ".mctools"
 PENDING = ("in_progress", "rollback_incomplete")
+LOCK_FORMAT = 2
 
 
 def _sha1(content: bytes) -> str:
@@ -37,29 +38,144 @@ def _read(path: Path) -> bytes | None:
     return path.read_bytes() if path.exists() else None
 
 
+def _state_path(root: Path, relative: str) -> Path:
+    """.mctools 內的路徑；經 junction 或符號連結跑出目標目錄時拒絕。"""
+    try:
+        return safe_join(root, f"{STATE_DIR}/{relative}")
+    except ValueError as exc:
+        raise InstallError(str(exc)) from exc
+
+
+def _busy(path: Path) -> InstallError:
+    return InstallError(f"另一個 mctools 可能正在使用此目錄。若確定沒有，請手動刪除 {path}")
+
+
+def _os_lock(handle) -> None:
+    """不等待地取得作業系統檔案鎖；程序結束時由系統釋放。"""
+    if os.name == "nt":
+        import msvcrt
+
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _token(marker: Path) -> str | None:
+    """新格式鎖檔的識別碼；舊格式（只有 PID）、空白或損壞時回傳 None。"""
+    try:
+        data = json.loads(marker.read_bytes())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("format") != LOCK_FORMAT:
+        return None
+    token = data.get("token")
+    return token if isinstance(token, str) and token else None
+
+
 @contextlib.contextmanager
-def lock(root: Path) -> Iterator[None]:
-    """同一個遊戲目錄一次只允許一個 mctools 寫入。"""
-    path = root / STATE_DIR / "lock"
-    path.parent.mkdir(parents=True, exist_ok=True)
+def _guard(marker: Path) -> Iterator[None]:
+    """
+    持有 lock.guard 的作業系統鎖。寫入者在整個期間持有它，
+    因此拿得到它就代表新格式鎖檔的原寫入者已經結束。
+    鎖檔不在了才刪除 guard；鎖檔還在時必須保留，供日後判斷。
+    """
+    path = marker.with_name("lock.guard")
     try:
-        handle = path.open("x", encoding="ascii")
-    except FileExistsError as exc:
-        raise InstallError(
-            f"另一個 mctools 可能正在使用此目錄。若確定沒有，請手動刪除 {path}"
-        ) from exc
+        handle = path.open("a+b")
+    except OSError as exc:
+        raise _busy(marker) from exc
     try:
-        with handle:
-            handle.write(str(os.getpid()))
-        yield
+        try:
+            _os_lock(handle)
+            if os.name != "nt" and os.fstat(handle.fileno()).st_ino != path.stat().st_ino:
+                raise OSError("guard 已被替換")
+        except OSError as exc:
+            raise _busy(marker) from exc
+        try:
+            yield
+        finally:
+            if os.name != "nt" and not os.path.lexists(marker):
+                with contextlib.suppress(OSError):
+                    path.unlink()
     finally:
-        path.unlink(missing_ok=True)
+        handle.close()
+        # Windows 必須先關閉才能刪；若別人已開啟，刪除會失敗而保留。
+        if os.name == "nt" and not os.path.lexists(marker):
+            with contextlib.suppress(OSError):
+                path.unlink()
+
+
+def lock_state(root: Path) -> str:
+    """唯讀判斷鎖狀態：none、active、stale（可接手）或 unknown。"""
+    marker = _state_path(root, "lock")
+    if not os.path.lexists(marker):
+        return "none"
+    if not _token(marker):
+        return "unknown"
+    try:
+        with marker.with_name("lock.guard").open("r+b") as handle:
+            try:
+                _os_lock(handle)
+            except OSError:
+                return "active"
+    except OSError:
+        return "unknown"
+    return "stale"
+
+
+@contextlib.contextmanager
+def lock(
+    root: Path,
+    *,
+    takeover: bool = False,
+    verify: Callable[[], None] | None = None,
+    tidy: bool = False,
+) -> Iterator[None]:
+    """
+    同一個目錄一次只允許一個 mctools 寫入。不可重入。
+    takeover 只接手「原寫入者已結束」的新格式鎖檔；呼叫端須先取得使用者同意。
+    verify 在取得鎖之後、改寫鎖檔之前執行，丟出例外就放棄且原狀保留。
+    tidy 表示釋放後若 .mctools 是空的就移除。
+    """
+    marker = _state_path(root, "lock")
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with _guard(marker):
+            exists = os.path.lexists(marker)
+            if exists and not (takeover and _token(marker)):
+                raise _busy(marker)
+            if verify:
+                verify()
+            token = uuid.uuid4().hex
+            content = json.dumps(
+                {"format": LOCK_FORMAT, "pid": os.getpid(), "token": token}
+            ).encode("ascii")
+            if exists:
+                replace_file(marker, content)
+            else:
+                try:
+                    with marker.open("xb") as handle:
+                        handle.write(content)
+                except FileExistsError as exc:  # 舊版 mctools 搶先建立
+                    raise _busy(marker) from exc
+            try:
+                yield
+            finally:
+                if _token(marker) == token:
+                    marker.unlink(missing_ok=True)
+    finally:
+        if tidy:
+            with contextlib.suppress(OSError):
+                marker.parent.rmdir()
 
 
 def _journals(root: Path) -> list[tuple[Path, dict]]:
     """依時間先後回傳所有交易紀錄。"""
     found = []
-    for path in sorted((root / STATE_DIR / "transactions").glob("*.json")):
+    for path in sorted(_state_path(root, "transactions").glob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
@@ -82,6 +198,11 @@ def _stage(path: Path, journal: Path) -> Path:
     # 同目錄確保暫存檔與正式檔位於同一個檔案系統。
     key = hashlib.sha256(path.name.encode("utf-8")).hexdigest()[:24]
     return path.with_name(f".{journal.stem}.{key}.pending")
+
+
+def resumable(data: dict) -> bool:
+    """keep_partial 且尚未嘗試回滾的交易，直接接續即可。"""
+    return bool(data.get("keep_partial")) and data.get("status") == "in_progress"
 
 
 def supersede_pending(root: Path, adopted: set[str]) -> None:
@@ -147,8 +268,12 @@ class Transaction:
         root: Path,
         missing: list[FileTask | Document],
         record: tuple[str, bytes | None, bytes] | None = None,
+        keep_partial: bool = False,
     ) -> Transaction:
-        """record 是 (相對路徑, 原內容, 新內容)：安裝最後要更新的紀錄檔。"""
+        """
+        record 是 (相對路徑, 原內容, 新內容)：安裝最後要更新的紀錄檔。
+        keep_partial 記在紀錄裡，中斷後可直接接續，不視為需要復原。
+        """
         name = f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}"
         created, replaced = [], []
         for item in missing:
@@ -179,6 +304,8 @@ class Transaction:
         path = root / STATE_DIR / "transactions" / f"{name}.json"
         data = {"status": "in_progress", "staged": True, "created": created, "replaced": replaced,
                 "dirs": sorted(dirs)}
+        if keep_partial:
+            data["keep_partial"] = True
         _save(path, data)
         transaction = cls(root, path, data)
         transaction._record = record
@@ -227,6 +354,42 @@ class Transaction:
         self.data["status"] = "committed"
         _save(self.path, self.data)
 
+    def judge_created(self, entry: dict, path: Path, stage: Path | None,
+                      published: set[str]) -> str:
+        """回滾與預覽共用的判斷：absent、unconfirmed、modified 或 remove。唯讀。"""
+        if not path.exists():
+            return "absent"
+        confirmed = entry["path"] in published
+        if stage and stage.exists():
+            confirmed = not stage.is_symlink() and stage.samefile(path)
+        if not confirmed or path.is_symlink():
+            return "unconfirmed"
+        info = {"size": entry.get("size"), "hashes": entry}
+        return "modified" if find_mismatch(path, info, path.name) else "remove"
+
+    def judge_replaced(self, entry: dict) -> tuple[str, Path, Path]:
+        """unchanged、untouched、modified、launcher 或 restore。唯讀。"""
+        from . import launcher_manager  # 延後匯入：launcher_manager 也使用本模組
+
+        path = safe_join(self.root, entry["path"])
+        backup = safe_join(self.root, entry["backup"])
+        current = _read(path)
+        if current == backup.read_bytes():
+            verdict = "unchanged"
+        elif current is None or _sha1(current) != entry["sha1"]:
+            # 本次沒寫過它，現有內容是別人的，不動
+            verdict = "modified" if entry.get("written") else "untouched"
+        elif entry["path"] in launcher_manager.PROFILE_FILES and (
+            launcher_manager.launcher_running()
+        ):
+            verdict = "launcher"
+        else:
+            verdict = "restore"
+        return verdict, path, backup
+
+    def published_paths(self) -> set[str]:
+        return self._published_paths()
+
     def rollback(self) -> tuple[int, list[str]]:
         """回傳 (移除的檔案數, 未能回滾的項目)。"""
         removed, kept, unconfirmed = 0, [], []
@@ -242,16 +405,13 @@ class Transaction:
                     parents.add((stage.parent, stage.name))
                 else:
                     parents.add((path.parent, path.name))
-                if not path.exists():
+                verdict = self.judge_created(entry, path, stage, published)
+                if verdict == "absent":
                     continue
-                confirmed = entry["path"] in published
-                if stage and stage.exists():
-                    confirmed = not stage.is_symlink() and stage.samefile(path)
-                if not confirmed or path.is_symlink():
+                if verdict == "unconfirmed":
                     unconfirmed.append(f"{entry['path']}（無法確認是本次建立，保留）")
                     continue
-                info = {"size": entry.get("size"), "hashes": entry}
-                if find_mismatch(path, info, path.name):
+                if verdict == "modified":
                     retry = True
                     kept.append(f"{entry['path']}（內容已被修改，保留）")
                     continue
@@ -267,26 +427,15 @@ class Transaction:
                     except OSError as exc:
                         kept.append(f"{stage}（{exc}）")
 
-        from . import launcher_manager  # 延後匯入：launcher_manager 也使用本模組
-
         for entry in self.data.get("replaced", []):
             try:
-                path = safe_join(self.root, entry["path"])
-                backup = safe_join(self.root, entry["backup"])
-                current = _read(path)
-                if current == backup.read_bytes():
-                    continue
-                if current is None or _sha1(current) != entry["sha1"]:
-                    if not entry.get("written"):
-                        continue  # 本次沒寫過它，現有內容是別人的，不動
+                verdict, path, backup = self.judge_replaced(entry)
+                if verdict == "modified":
                     kept.append(f"{entry['path']}（已被其他程式修改，原內容在 {entry['backup']}）")
-                    continue
-                if entry["path"] in launcher_manager.PROFILE_FILES and (
-                    launcher_manager.launcher_running()
-                ):
+                elif verdict == "launcher":
                     kept.append(f"{entry['path']}（Launcher 正在執行，未還原；關閉後再執行 rollback）")
-                    continue
-                replace_file(path, backup.read_bytes())
+                elif verdict == "restore":
+                    replace_file(path, backup.read_bytes())
             except (OSError, ValueError, KeyError, TypeError, InstallError) as exc:
                 kept.append(f"{entry.get('path')}（{exc}）")
 

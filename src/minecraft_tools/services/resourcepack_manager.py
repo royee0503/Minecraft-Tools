@@ -206,6 +206,20 @@ def resolve_version(
     )
 
 
+PARTIAL_NAME = re.compile(r"\.VanillaTweaks_MC[0-9.]+\.zip\.[0-9a-f]{8}\.part")
+
+
+def leftover_downloads(folder: Path) -> list[str]:
+    """
+    疑似中斷下載留下的暫存檔。沒有可證明歸屬的紀錄，只供回報，不清除。
+    """
+    if not folder.is_dir():
+        return []
+    return sorted(
+        p.name for p in folder.iterdir() if PARTIAL_NAME.fullmatch(p.name) and p.is_file()
+    )
+
+
 def read_selected_packs(zip_path: Path) -> list[str]:
     """
     讀取 ZIP 內的 Selected Packs.txt，

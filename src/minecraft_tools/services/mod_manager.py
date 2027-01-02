@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from ..core.exceptions import DownloadError, InstallError, ModrinthError
 from ..infrastructure.backup_manager import backup_file
@@ -155,6 +155,7 @@ def process_mod(
     folder: Path,
     installed: dict[str, str],
     known_ids: set[str],
+    on_temp: Callable[[Path], None] | None = None,
 ) -> ModResult:
     """
     處理一個模組：查詢 → 挑版本 → 略過或下載 → 檢查舊版與依賴。
@@ -212,7 +213,7 @@ def process_mod(
                 return result
             result.result = RESULT_SKIPPED
         else:
-            download_file(file_info, destination, SESSION)
+            download_file(file_info, destination, SESSION, on_temp)
             result.status = "下載成功，雜湊驗證通過"
 
         installed[project] = filename

@@ -26,6 +26,7 @@ def _download(
     timeout: tuple[int, int],
     find_problem: Callable[[Path], str | None],
     finish: Callable[[Path], Path],
+    on_temp: Callable[[Path], None] | None = None,
 ) -> Path:
     """
     下載到唯一的暫存檔，通過檢查後交給 finish 發布。
@@ -39,6 +40,8 @@ def _download(
     for attempt in range(1, MAX_ATTEMPTS + 1):
         is_last = attempt == MAX_ATTEMPTS
         temp_path = destination.with_name(f".{destination.name}.{uuid.uuid4().hex[:8]}.part")
+        if on_temp:  # 建立之前先記下名稱，強制終止後才能確認歸屬
+            on_temp(temp_path)
         try:
             with session.get(url, stream=True, timeout=timeout) as response:
                 delay = retry_delay(response, attempt)
@@ -69,7 +72,12 @@ def _download(
     raise DownloadError("重試後仍下載失敗。")
 
 
-def download_file(file_info: dict[str, Any], destination: Path, session: requests.Session) -> None:
+def download_file(
+    file_info: dict[str, Any],
+    destination: Path,
+    session: requests.Session,
+    on_temp: Callable[[Path], None] | None = None,
+) -> None:
     """
     下載檔案到 destination，並驗證大小與雜湊值。
     沒有 SHA-512/SHA-1 就不下載。正式檔只會在驗證通過後出現，且絕不覆蓋既有檔案。
@@ -85,7 +93,7 @@ def download_file(file_info: dict[str, Any], destination: Path, session: request
     try:
         _download(
             session, file_info["url"], destination, TIMEOUT,
-            lambda path: find_mismatch(path, file_info, filename), finish,
+            lambda path: find_mismatch(path, file_info, filename), finish, on_temp,
         )
     except FileExistsError as exc:
         raise DownloadError(f"檔案已存在，未覆蓋：{filename}") from exc
