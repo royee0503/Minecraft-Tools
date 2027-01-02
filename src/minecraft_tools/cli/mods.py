@@ -103,14 +103,34 @@ def print_summary(results: list[ModResult], report_path: Path) -> None:
     print(f"\n報告位置：{report_path}")
 
 
+def wait_for_version_list() -> set[str] | None:
+    """
+    取得 Modrinth 版本清單。取得前不接受任何版本輸入，只能重試或取消。
+    取消時回傳 None。
+    """
+    while True:
+        known_versions = get_known_game_versions()
+        if known_versions is not None:
+            return known_versions
+
+        print("無法取得 Modrinth 版本清單，無法確認版本是否存在，尚未下載任何檔案。")
+        try:
+            raw = input("請檢查網路後按 Enter 重試（輸入 q 取消）：")
+        except (KeyboardInterrupt, EOFError):
+            print()
+            return None
+        if unicodedata.normalize("NFKC", raw).strip().lower() in CANCEL_KEYS:
+            return None
+
+
 def ask_game_version() -> str | None:
     """
     反覆詢問 Minecraft 版本，直到輸入正確為止。
     輸入 q 或按 Ctrl+C 取消，回傳 None。
     """
-    known_versions = get_known_game_versions()
+    known_versions = wait_for_version_list()
     if known_versions is None:
-        print("（無法取得 Modrinth 版本清單，只檢查格式）")
+        return None
 
     while True:
         try:
@@ -135,7 +155,7 @@ def ask_game_version() -> str | None:
             print(f"  {exc}請重新輸入。")
             continue
 
-        if known_versions is not None and version not in known_versions:
+        if version not in known_versions:
             print(f"  Modrinth 沒有 Minecraft「{version}」這個版本，請重新輸入。")
             continue
 

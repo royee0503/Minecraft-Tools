@@ -129,7 +129,7 @@ def get_project_names(projects: list[str]) -> dict[str, str]:
 def get_known_game_versions() -> set[str] | None:
     """
     向 Modrinth 取得所有 Minecraft 版本名稱，用來檢查使用者輸入。
-    查詢失敗時回傳 None，呼叫端會改成只檢查格式。
+    查詢失敗、格式不符或清單是空的時回傳 None，呼叫端不可把任何版本視為已確認。
     """
     try:
         data = api_get("/tag/game_version")
@@ -137,10 +137,11 @@ def get_known_game_versions() -> set[str] | None:
         return None
     if not isinstance(data, list):
         return None
-    return {
+    versions = {
         item["version"] for item in data
-        if isinstance(item, dict) and item.get("version")
+        if isinstance(item, dict) and isinstance(item.get("version"), str) and item["version"]
     }
+    return versions or None
 
 
 def _valid_files(version: dict[str, Any]) -> list[dict[str, Any]]:

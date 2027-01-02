@@ -121,7 +121,10 @@ def get_pack_categories(
             if category.get("categories"):
                 walk(category["categories"], current)
 
-    walk(data.get("categories", []), [])
+    try:
+        walk(data.get("categories", []), [])
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise VanillaTweaksError(f"分類資料格式異常：{exc!r}") from exc
 
     if not pack_map:
         raise VanillaTweaksError("分類資料是空的，無法繼續。")
@@ -162,6 +165,9 @@ def request_zip(
         raise VanillaTweaksError(
             "網站回傳的內容不是 JSON，可能被防機器人機制擋下。"
         ) from exc
+
+    if not isinstance(result, dict):
+        raise VanillaTweaksError("網站回傳的打包結果格式異常。")
 
     if result.get("status") != "success" or not result.get("link"):
         raise VanillaTweaksError(

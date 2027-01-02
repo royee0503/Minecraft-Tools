@@ -264,3 +264,48 @@
 - **未執行**：未建立 PR、tag 或 Release，未刪除分支。Python 3.9 的 294 passed 是在分支 `f8f2c17` 上執行（見 `QA_Report.md`）。
 - **仍未驗證**：macOS、Linux（本機）、真實的非硬連結磁碟、斷電耐久性。
 - 前述「`main` 未合併」「等待主任核准」為各該紀錄當時的狀態。
+
+## 2027-01-02 — P1-01A 結果與 P1-01B 基準重驗
+
+### 交接
+- **01A**：BR-01～09 通過後建立本機 `feature/P1-work`（無 upstream）；五項唯讀勘查報告於對話提交，主任核准。BR-01 依開工與補充指令判定，`P1-01A_施工指令.md v0.3` 未找到。
+- **基準**：`e99f932332ce8f15a0e0a26cbbed697399b1af82`（父提交 `f0a4575`，僅新增 `docs/P1_Plan.md`）。取代計畫 §7.2 腳本中的 `f0a4575`。
+- **隔離**：worktree `C:\Users\royee\Minecraft-Tools-P1`（`feature/P1-work`）。
+
+### 01B 基準（Windows、NTFS，未改產品程式）
+| 項目 | Python 3.12.10 / pytest 9.2.0 | Python 3.9.25 / pytest 8.4.2 |
+|---|---|---|
+| 完整套件 | 294 passed，無 skip | 294 passed，無 skip |
+| `-k "r2_ or d8_"` | 15 passed（R2 7、D8 8） | 15 passed（R2 7、D8 8） |
+| NTFS junction | 1 passed | 1 passed |
+| resolver / fabric_api / transaction | 72 passed | 72 passed |
+| install CLI 整合 | 6 passed | 6 passed |
+| `ruff check src tests`（0.17.8） | 通過 | 通過 |
+
+- `git diff --check`：通過。模組載入路徑確認為新 worktree 的 `src`。
+- 原始輸出（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\01B\`。
+- 未執行：真實下載、安裝、Launcher、強制終止實機、GitHub 操作。
+
+### QA-38 異常重現清單（待執行；fixture 程式尚未撰寫）
+| ID | 情境 | 預期安全結果 | 所需 fixture | 階段 |
+|---|---|---|---|---|
+| EX-01 | Modrinth 版本清單取得失敗時輸入 `abc` | 不下載、不建資料夾 | 模擬版本清單失敗 | OPT-01 |
+| EX-02 | 安裝中強制終止後直接重跑 | 先詢問或明確阻擋 | 子程序 `os._exit`，保留 lock | OPT-02/03 |
+| EX-03 | 兩程序同時接手殘鎖 | 只有一方取得所有權 | 雙子程序 | OPT-02 |
+| EX-04 | 舊 PID 格式或空白 lock | 拒絕接手 | 手工 lock 檔 | OPT-02 |
+| EX-05 | 預覽後、同意前修改待清除檔案 | 同意失效，保留檔案 | 可注入的確認回呼 | OPT-02/03 |
+| EX-06 | 復原提示輸入 N、亂碼、EOF、Ctrl+C | 無任何寫入 | 模擬輸入 | OPT-03 |
+| EX-07 | 傳統下載中強制終止後重跑 | 不刪已下載 JAR；暫存依歸屬處理 | 子程序中斷 | OPT-02 |
+| EX-08 | 兩個傳統下載器寫同一資料夾 | `installed.json` 不遺失紀錄 | 雙子程序 | OPT-02 |
+| EX-09 | Vanilla Tweaks ZIP 下載中斷、同名重跑 | 不覆蓋既有 ZIP | 模擬中斷 | OPT-02 |
+| EX-10 | `.mctools` 為指向外部的 junction | 拒絕寫入 | NTFS junction | OPT-02 |
+
+## 2027-01-02 — P1-OPT-01 既有入口輸入防呆（DEF-01、QA-29 既有流程）
+
+- **傳統下載器**：Modrinth 版本清單抓不到、格式不符或為空時，只能按 Enter 重試或輸入 q 取消；不再以「只檢查格式」接受版本。取消仍回傳 0。首版不做版本快取。
+- **設定檔**：`mods.json` 非 UTF-8、`repository_dir` 非字串或空白時顯示錯誤訊息，結束碼 1。
+- **Vanilla Tweaks**：分類資料、打包回覆格式異常，或 ZIP 內清單無法讀取時顯示錯誤訊息，不顯示 traceback；已下載的 ZIP 保留。
+- **未改動**：`mctools install` 與 Vanilla Tweaks 的版本確認原本即向官方來源查核，僅前者補回歸測試。
+- **交付給 OPT-02/03 的契約**：`ask_game_version()` 只回傳清單中確認過的版本或 None（取消）；`get_known_game_versions()` 不回傳空集合。
+- **測試**：新增 `tests/unit/test_input_validation.py` 30 案。修改前 24 FAIL、6 PASS；修改後 Python 3.12.10、3.9.25 各 324 passed、0 skipped，R2／D8 15 項與 junction 通過，`ruff check src tests`、`git diff --check` 通過。既有測試未修改。
+- **限制**：全部為 MOCK，未做真實網路、實機或 Launcher 驗證。未 commit、未 push。

@@ -30,6 +30,8 @@ def load_config(path: Path) -> Config:
         raise ModrinthError(f"找不到設定檔：{path}") from exc
     except json.JSONDecodeError as exc:
         raise ModrinthError(f"mods.json 格式錯誤：{exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ModrinthError(f"mods.json 必須以 UTF-8 編碼儲存：{exc}") from exc
 
     if not isinstance(raw, dict):
         raise ModrinthError("mods.json 最外層必須是 JSON object。")
@@ -38,15 +40,17 @@ def load_config(path: Path) -> Config:
     if not isinstance(mods, list) or not mods:
         raise ModrinthError("請在 mods.json 的 mods 陣列中至少設定一個模組。")
 
+    repository_dir = raw.get("repository_dir", "~/Downloads/Minecraft Mod Repository")
+    if not isinstance(repository_dir, str) or not repository_dir.strip():
+        raise ModrinthError("mods.json 的 repository_dir 必須是非空字串。")
+
     return Config(
         mods=mods,
         loaders=_require_str_list(raw.get("loaders", ["fabric"]), "loaders"),
         version_types=_require_str_list(
             raw.get("version_types", ["release"]), "version_types"
         ),
-        repository_dir=Path(
-            raw.get("repository_dir", "~/Downloads/Minecraft Mod Repository")
-        ).expanduser(),
+        repository_dir=Path(repository_dir).expanduser(),
     )
 
 

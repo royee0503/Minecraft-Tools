@@ -5,11 +5,12 @@ from __future__ import annotations
 import re
 import unicodedata
 import zipfile
+import zlib
 from pathlib import Path
 
 import requests
 
-from ..core.exceptions import VersionNotFoundError
+from ..core.exceptions import VanillaTweaksError, VersionNotFoundError
 from ..providers.vanillatweaks import get_pack_categories
 
 # 備用版本：只有「讀不到網站版本清單」時，按 Enter 才會用到。
@@ -211,11 +212,16 @@ def read_selected_packs(zip_path: Path) -> list[str]:
     取得實際打包進去的材質包名稱。
     """
 
-    with zipfile.ZipFile(zip_path) as archive:
-        try:
-            text = archive.read("Selected Packs.txt").decode("utf-8")
-        except KeyError:
-            return []
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            try:
+                text = archive.read("Selected Packs.txt").decode("utf-8")
+            except KeyError:
+                return []
+    except (zipfile.BadZipFile, zlib.error, ValueError, RuntimeError) as exc:
+        raise VanillaTweaksError(
+            f"ZIP 內容無法讀取，檔案保留在 {zip_path}：{exc}"
+        ) from exc
 
     # 只取 "Combined packs:" 之前、以 Tab 開頭的行。
     main_part = text.split("Combined packs:")[0]
