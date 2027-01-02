@@ -8,8 +8,10 @@
 
 from __future__ import annotations
 
+import functools
 import os
 import re
+import signal
 import subprocess
 import sys
 import unicodedata
@@ -79,11 +81,16 @@ def wait_for(command: list[str]) -> int:
     不可以用 subprocess.run：它會在中斷時強制結束子程序。
     """
     process = subprocess.Popen(command)
-    while True:
-        try:
-            return process.wait()
-        except KeyboardInterrupt:
-            continue
+    # 啟動之後才忽略，子程序仍收得到 Ctrl+C。
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        while True:
+            try:
+                return process.wait()
+            except KeyboardInterrupt:
+                continue
+    finally:
+        signal.signal(signal.SIGINT, previous)
 
 
 def _ask(prompt: str) -> str | None:
@@ -133,7 +140,7 @@ def launcher_file_args(game_dir: Path, names: tuple[str, ...]) -> list[str] | No
 def run(game_dir: Path | None = None) -> int:
     from minecraft_tools.cli import install, recovery_prompt
     from minecraft_tools.providers import mojang
-    from minecraft_tools.services import launcher_manager, version_manager
+    from minecraft_tools.services import launcher_manager, recovery, version_manager
 
     if game_dir is None:
         appdata = os.environ.get("APPDATA")
@@ -146,6 +153,13 @@ def run(game_dir: Path | None = None) -> int:
     print("將安裝 Minecraft、Fabric Loader、Fabric API，並在官方 Launcher 新增獨立的安裝設定。")
     print(f"安裝位置：{game_dir}")
     print("開始前請先關閉官方 Launcher。\n")
+
+    # 復原同意和安裝同意分開問：先處理上次未完成的安裝。
+    confirm = functools.partial(
+        recovery_prompt.confirm_recovery, ask=recovery_prompt.ask_with_menu,
+    )
+    if not confirm(game_dir, recovery.preview, recovery.recover):
+        return 1
 
     session = version_manager.new_session()
     version = ask_version(lambda value: mojang.find_version(session, value))
@@ -170,7 +184,7 @@ def run(game_dir: Path | None = None) -> int:
         print("已取消，未安裝任何檔案。")
         return 0
 
-    code = install.main(command)
+    code = install.main(command, confirm=confirm)
     if code == 0:
         print("\n[完成] 請開啟官方 Launcher，選擇名稱以 mctools 開頭的安裝設定後開始遊戲。")
     else:

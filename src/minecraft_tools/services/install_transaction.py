@@ -23,6 +23,7 @@ from ..core.exceptions import InstallError
 from ..infrastructure.backup_manager import backup_file
 from ..infrastructure.checksum import find_mismatch
 from ..infrastructure.filesystem import replace_file, safe_join, write_new
+from ..infrastructure.interrupts import deferred
 from ..models.install import Document, FileTask
 
 STATE_DIR = ".mctools"
@@ -46,8 +47,22 @@ def _state_path(root: Path, relative: str) -> Path:
         raise InstallError(str(exc)) from exc
 
 
-def _busy(path: Path) -> InstallError:
-    return InstallError(f"另一個 mctools 可能正在使用此目錄。若確定沒有，請手動刪除 {path}")
+# 任何情況都不建議使用者手動刪除鎖檔：刪掉使用中的鎖會讓兩個程序同時寫入。
+LOCK_MESSAGES = {
+    "active": "另一個程序正在使用此目錄。\n請等待該程序完成後重新執行。\n請勿手動刪除鎖檔。",
+    "stale": (
+        "上次的程式已結束但留下鎖檔；為避免與另一個程序衝突，這個指令不會接手。\n"
+        "請重新執行安裝或下載，同意復原後會安全接手。\n請勿手動刪除鎖檔。"
+    ),
+    "unknown": (
+        "無法確認鎖檔的擁有者是否已結束（舊格式或損壞），可能有另一個程序正在使用此目錄。\n"
+        "請勿手動刪除鎖檔；處理方式見 README 的「鎖檔與復原」。"
+    ),
+}
+
+
+def _busy(state: str) -> InstallError:
+    return InstallError(LOCK_MESSAGES[state])
 
 
 def _os_lock(handle) -> None:
@@ -86,14 +101,14 @@ def _guard(marker: Path) -> Iterator[None]:
     try:
         handle = path.open("a+b")
     except OSError as exc:
-        raise _busy(marker) from exc
+        raise _busy("unknown") from exc
     try:
         try:
             _os_lock(handle)
             if os.name != "nt" and os.fstat(handle.fileno()).st_ino != path.stat().st_ino:
                 raise OSError("guard 已被替換")
         except OSError as exc:
-            raise _busy(marker) from exc
+            raise _busy("active") from exc
         try:
             yield
         finally:
@@ -146,7 +161,7 @@ def lock(
         with _guard(marker):
             exists = os.path.lexists(marker)
             if exists and not (takeover and _token(marker)):
-                raise _busy(marker)
+                raise _busy("stale" if _token(marker) else "unknown")
             if verify:
                 verify()
             token = uuid.uuid4().hex
@@ -160,7 +175,7 @@ def lock(
                     with marker.open("xb") as handle:
                         handle.write(content)
                 except FileExistsError as exc:  # 舊版 mctools 搶先建立
-                    raise _busy(marker) from exc
+                    raise _busy("active") from exc
             try:
                 yield
             finally:
@@ -461,8 +476,9 @@ def rollback_pending(root: Path) -> tuple[int, int, list[str]]:
     with lock(root):
         found = pending(root)
         removed, kept = 0, []
-        for path, data in reversed(found):
-            count, problems = Transaction(root, path, data).rollback()
-            removed += count
-            kept += problems
+        with deferred(reraise=True):
+            for path, data in reversed(found):
+                count, problems = Transaction(root, path, data).rollback()
+                removed += count
+                kept += problems
     return len(found), removed, kept

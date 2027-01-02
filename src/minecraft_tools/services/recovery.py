@@ -12,6 +12,7 @@ from pathlib import Path
 
 from ..core.exceptions import InstallError
 from ..infrastructure.filesystem import safe_join
+from ..infrastructure.interrupts import deferred
 from ..models.recovery import RecoveryItem, RecoveryPreview, RecoveryResult
 from . import install_transaction as transactions
 
@@ -105,12 +106,8 @@ def preview(root: Path) -> RecoveryPreview:
     """唯讀：不建立、不刪除任何檔案，也不詢問。"""
     try:
         state = transactions.lock_state(root)
-        if state == "active":
-            return RecoveryPreview("blocked", state, reason="另一個 mctools 正在使用此目錄")
-        if state == "unknown":
-            return RecoveryPreview(
-                "blocked", state, reason="無法確認鎖檔的擁有者是否已結束（舊格式或損壞）",
-            )
+        if state in ("active", "unknown"):
+            return RecoveryPreview("blocked", state, reason=transactions.LOCK_MESSAGES[state])
         items, recover_ids, resume_ids, snapshot = _scan(root)
     except (InstallError, OSError) as exc:
         return RecoveryPreview("blocked", "unknown", reason=str(exc))
@@ -160,11 +157,13 @@ def recover(root: Path, found: RecoveryPreview) -> RecoveryResult:
 
     def work() -> tuple[int, list[str]]:
         removed, problems = 0, []
-        for path, data in reversed(transactions.pending(root)):
-            if path.stem in found.transactions:
-                count, notes = transactions.Transaction(root, path, data).rollback()
-                removed += count
-                problems += notes
+        # 復原途中按 Ctrl+C：先做完，再停止（不接著安裝）。
+        with deferred(reraise=True):
+            for path, data in reversed(transactions.pending(root)):
+                if path.stem in found.transactions:
+                    count, notes = transactions.Transaction(root, path, data).rollback()
+                    removed += count
+                    problems += notes
         return removed, problems
 
     return run_locked(root, found, lambda: _scan(root)[3], work)

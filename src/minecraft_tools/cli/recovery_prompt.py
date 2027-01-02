@@ -70,19 +70,57 @@ def _agreed() -> bool:
 
 
 def _blocked(folder: Path, found: RecoveryPreview) -> None:
-    print(f"\n無法安全復原，程式停止：{found.reason}", file=sys.stderr)
+    print(f"\n[停止] {found.reason}", file=sys.stderr)
     if found.lock in ("active", "unknown"):
-        print(
-            "請先確認沒有其他 mctools 正在使用此目錄；確認後可手動刪除 "
-            f"{folder / '.mctools' / 'lock'}",
-            file=sys.stderr,
-        )
+        print(f"鎖檔位置（僅供回報，請勿刪除）：{folder / '.mctools' / 'lock'}", file=sys.stderr)
+    print(f"目錄：{folder}\n本次未做任何變更。", file=sys.stderr)
+
+
+def _list_all(found: RecoveryPreview) -> None:
+    for action, title in ACTIONS:
+        items = [item for item in found.items if item.action == action]
+        if items:
+            print(f"\n{title}：{len(items)} 個")
+            for item in items:
+                print(f"  - {_describe(item)}")
+
+
+def ask_with_menu(found: RecoveryPreview) -> bool:
+    """雙擊安裝用：先顯示摘要；只有明確輸入 Y 才算同意。"""
+    count = {action: sum(item.action == action for item in found.items) for action, _ in ACTIONS}
+    print("\n偵測到上次未完成的安裝\n")
+    print(f"待清理檔案：{count['remove']} 個")
+    print(f"待還原檔案：{count['restore']} 個")
+    print(f"保留檔案：{count['keep']} 個")
+    if found.lock == "stale":
+        print("上次的程式已結束但留下鎖檔，同意後會安全接手。")
+    print("只處理上次安裝產生且可確認歸屬的變更；原有存檔與遊戲設定不會刪除。")
+    if not is_interactive():
+        print("目前不是互動式終端機，無法取得同意；未做任何變更。")
+        return False
+    while True:
+        print("\n[Y] 同意安全復原\n[D] 查看完整檔案清單\n[N] 取消，不修改任何檔案")
+        try:
+            raw = input("請選擇 [Y/D/N]: ")
+        except EOFError:
+            print()
+            return False
+        answer = unicodedata.normalize("NFKC", raw).strip().lower()
+        if answer == "y":
+            return True
+        if answer in ("", "n"):
+            return False
+        if answer == "d":
+            _list_all(found)
+        else:
+            print("  請輸入 Y、D 或 N。")
 
 
 def confirm_recovery(
     folder: Path,
     preview: Callable[[Path], RecoveryPreview],
     recover: Callable[[Path, RecoveryPreview], RecoveryResult],
+    ask: Callable[[RecoveryPreview], bool] | None = None,
 ) -> bool:
     """回傳是否可以繼續下載。Ctrl+C 會往外丟，由呼叫端回傳 130。"""
     found = preview(folder)
@@ -95,8 +133,12 @@ def confirm_recovery(
         _blocked(folder, found)
         return False
 
-    show(found, LIST_LIMIT)
-    if not _agreed():
+    if ask is None:
+        show(found, LIST_LIMIT)
+        agreed = _agreed()
+    else:
+        agreed = ask(found)
+    if not agreed:
         print("已取消復原，本次未下載任何檔案，原有資料保持不變。")
         return False
 
@@ -108,7 +150,7 @@ def confirm_recovery(
         return True
 
     if result.status == "changed":
-        print(f"{result.reason}。請重新執行指令確認新的清單。")
+        print(f"{result.reason}。請重新執行，確認新的清單。")
     else:
         print(f"復原未完成（{result.status}），本次未下載任何檔案。")
         if result.reason:

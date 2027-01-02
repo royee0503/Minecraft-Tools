@@ -409,3 +409,15 @@ OPT-03 已提交於本機 `4e225c3`。主任核准本部分與真實下載，並
 4. `mods.json` 的 `wi-zoom` 在 Modrinth 回 404（既有）。
 
 **原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\UX-01\acceptance\`、`UX-01\regression\`、`OPT-04\remaining\`。
+
+## 2027-01-02 — P1-UX-02：程式與自動化完成，驗收及文件未結案
+
+基準 `f2535b3bfc0d1efc3493648c31cfeca59dcd9a9d`。主任中途要求停止測試並提交、推送（取代本階段「禁止遠端操作」，限 `feature/P1-work`）。
+
+- **UX-D03 鎖提示**：依 active／stale／unknown 顯示訊息，一律「請勿手動刪除鎖檔」；鎖與歸屬判定未放寬。根因：原訊息不分狀態並建議刪除。
+- **UX-D01 中斷**：`install.cmd` 改為單一括號區塊，探針實測 Ctrl+C 後不再出現批次終止提示；新增 `infrastructure/interrupts.py`，回滾期間再次 Ctrl+C 不打斷；外層程序忽略重複中斷。
+- **UX-D02 復原摘要**：雙擊入口顯示 `[Y/D/N]` 摘要，空白／N／EOF／非互動不同意；復原與安裝分開確認。CLI 行為與 `--dry-run` 清單不變。
+- **UX-D04 wi-zoom：BLOCKED（待主任決定）**。代號對應專案 ID `o7DitHWP`，但專案與版本公開查詢皆 404、搜尋無結果，無法確認原模組；`mods.json` 未改。僅補充 404 訊息文字。
+- **新增測試**：`tests/integration/test_ux02.py`（Mock、暫存目錄；未下載遊戲檔案）。
+- **未完成**：README／README_EN（仍含舊版手動刪鎖說明及舊的復原操作，且程式訊息提到的「鎖檔與復原」章節尚未建立）、P1_Plan；真實主控台端到端情境（下載中 Ctrl+C、關閉視窗、復原選單、雙視窗）被中斷，沒有有效結果；提示畫面的 Ctrl+C 無法由測試工具模擬，待真人驗收。
+- P1-A 未通過，P1-B BLOCKED。

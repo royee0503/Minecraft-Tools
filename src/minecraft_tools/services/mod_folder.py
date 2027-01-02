@@ -86,7 +86,7 @@ def preview(folder: Path) -> RecoveryPreview:
     try:
         state = transactions.lock_state(folder)
         if state in ("active", "unknown"):
-            return RecoveryPreview("blocked", state, reason="另一個下載程式可能正在使用此資料夾，或鎖檔無法確認")
+            return RecoveryPreview("blocked", state, reason=transactions.LOCK_MESSAGES[state])
         items, snapshot = _scan(folder)
     except (InstallError, OSError) as exc:
         return RecoveryPreview("blocked", "unknown", reason=str(exc))

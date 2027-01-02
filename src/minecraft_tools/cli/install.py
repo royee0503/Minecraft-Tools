@@ -65,7 +65,7 @@ def _progress(done: int, total: int) -> None:
         print(f"  已下載 {done} / {total}")
 
 
-def run(args: argparse.Namespace) -> int:
+def run(args: argparse.Namespace, confirm=None) -> int:
     root = args.dir.expanduser()
     if args.command == "rollback":
         return run_rollback(root)
@@ -80,7 +80,9 @@ def run(args: argparse.Namespace) -> int:
     blocked = False
     if args.dry_run:
         blocked = not recovery_prompt.preview_only(root, recovery.preview)
-    elif not recovery_prompt.confirm_recovery(root, recovery.preview, recovery.recover):
+    elif not (confirm or recovery_prompt.confirm_recovery)(
+        root, recovery.preview, recovery.recover,
+    ):
         return 1
     missing, conflicts = version_manager.inspect(plan, root)
 
@@ -149,7 +151,8 @@ def _add_profile(root: Path, version_id: str, filename: str | None) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, confirm=None) -> int:
+    """confirm 讓雙擊安裝入口換用自己的復原確認畫面；一般指令不需要。"""
     for stream in (sys.stdout, sys.stderr):
         # 模組名稱可能含終端機編碼不支援的字元（例如 emoji）。
         if hasattr(stream, "reconfigure"):
@@ -159,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "loader_version", None) and not args.loader:
         parser.error("--loader-version 需要搭配 --loader fabric")
     try:
-        return run(args)
+        return run(args, confirm)
     except (InstallError, DownloadError, OSError) as exc:
         print(f"\n程式停止：{exc}", file=sys.stderr)
         return 1

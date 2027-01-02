@@ -50,7 +50,7 @@ def api_get(path: str, params: dict[str, Any] | None = None) -> Any:
         raise ModrinthError("Modrinth API 回覆 429（請求過多），請稍後再試。")
 
     if response.status_code == 404:
-        raise ModrinthError(f"Modrinth 找不到專案或版本：{url}")
+        raise ModrinthError(f"Modrinth 找不到專案或版本（識別值錯誤、已下架或未公開）：{url}")
 
     try:
         response.raise_for_status()

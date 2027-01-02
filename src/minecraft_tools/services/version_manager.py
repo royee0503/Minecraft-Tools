@@ -19,6 +19,7 @@ from ..infrastructure.checksum import find_mismatch
 from ..infrastructure.download_manager import download_file
 from ..infrastructure.filesystem import safe_join, write_new
 from ..infrastructure.http_client import secure
+from ..infrastructure.interrupts import deferred, interrupt_once
 from ..models.install import Document, FileTask, InstallPlan
 from ..providers import mojang
 from . import install_transaction as transactions
@@ -261,15 +262,18 @@ def install(
             root, missing, record, keep_partial=keep_partial,
         )
         transaction.adopted = _plan_paths(plan)
-        try:
-            done = _download_all(
-                plan, root, missing, progress, session_factory, transaction,
-            )
-            transaction.write_record()
-            transaction.commit()
-        except BaseException:
-            _handle_failure(transaction, keep_partial, notify)
-            raise
+        # 取消後再按一次 Ctrl+C，不會打斷「等下載停止」與回滾。
+        with interrupt_once(notify):
+            try:
+                done = _download_all(
+                    plan, root, missing, progress, session_factory, transaction,
+                )
+                transaction.write_record()
+                transaction.commit()
+            except BaseException:
+                with deferred(notify):
+                    _handle_failure(transaction, keep_partial, notify)
+                raise
     return done
 
 

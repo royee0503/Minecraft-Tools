@@ -7,16 +7,18 @@ py -3 -c "%CHECK%" >nul 2>&1 && set "PY=py -3"
 if not defined PY python -c "%CHECK%" >nul 2>&1 && set "PY=python"
 if not defined PY goto nopython
 
+rem One parsed block: cmd does not ask "Terminate batch job?" after Ctrl+C,
+rem and the window stays open while you read the result.
+(
 %PY% "%~dp0quick_install.py"
-set "RC=%ERRORLEVEL%"
-goto done
+echo.
+pause
+call exit /b %%ERRORLEVEL%%
+)
 
 :nopython
 chcp 65001 >nul
 type "%~dp0no_python.txt"
-set "RC=1"
-
-:done
 echo.
 pause
-exit /b %RC%
+exit /b 1
