@@ -152,8 +152,12 @@ The first run creates `.venv` inside the project folder and downloads the requir
 
 **Interruption and recovery**
 
-- Ctrl+C during installation removes the files added by that run. Windows may then ask whether to terminate the batch job (Y/N): type `N` to keep the window open and read the result; `Y` closes it immediately.
-- After closing the window or a crash, double-click again and enter the same version. The preview lists what was left behind (the list can be long). Type `y` to start, then agree to the cleanup at `[Y/n]`. No manual lock removal is needed.
+- Ctrl+C during installation removes the files added by that run, and the window stays open with the result. Pressing Ctrl+C again does not interrupt the cleanup.
+- After closing the window or a crash, double-click again. It first shows how many files were left behind:
+  - `Y`: clean up safely. You then enter the version, review the preview, and type `y` **separately** to install.
+  - `D`: list every file without changing anything.
+  - `N` or Enter: cancel without changing anything.
+- No manual lock removal is needed. For other messages, see [Lock Files and Recovery](#lock-files-and-recovery).
 
 ### Advanced: PowerShell Commands
 
@@ -252,15 +256,23 @@ To clean up without continuing the installation (including a `--keep-partial` do
 The tool's messages are in Traditional Chinese.
 
 - On success it prints `已回滾 N 個未完成的安裝，移除 M 個檔案。` (rolled back N incomplete installations and removed M files). If there is nothing to clean up, it prints `沒有未完成的安裝。` (no incomplete installations).
-- `rollback` does not take over lock files by itself. If a forced termination leaves you with `另一個 mctools 可能正在使用此目錄` (another mctools may be using this directory), prefer running the install command again. If you only want to clean up, **first make sure no other mctools process is working on this directory**, then delete the lock file and run the rollback again:
-
-  ```powershell
-  Remove-Item D:\mc-test\.mctools\lock
-  .\.venv\Scripts\mctools rollback --dir D:\mc-test
-  ```
-
+- `rollback` does not take over a lock left by a forced termination. Run the install command again and agree to recovery instead; see [Lock Files and Recovery](#lock-files-and-recovery).
 - If you installed with `--add-profile`, close the official Launcher before rolling back.
 - `rollback` is not an uninstaller: successfully completed installations are not removed. Files modified after installation, or that cannot be confirmed as created by that installation, are kept.
+
+## Lock Files and Recovery
+
+A directory being written to contains `.mctools\lock`, which prevents two processes from writing at once. **Do not delete the lock file by hand**; removing a lock that is in use can damage data. Messages are shown in Traditional Chinese.
+
+| Message | Meaning | What to do |
+| --- | --- | --- |
+| `另一個程序正在使用此目錄` (another process is using this directory) | An installation or download is running | Wait for it to finish, then run again |
+| `上次的程式已結束但留下鎖檔` (the previous run ended but left a lock) | It was forcibly terminated | Run the installation or download again and agree to recovery |
+| `無法確認鎖檔的擁有者是否已結束` (cannot confirm the lock owner has exited) | Lock left by an older version, or damaged | Use **Restart** on the computer, then run again |
+
+After a restart, the tool can tell that the lock was left before this boot and asks whether to take it over. If you agree, it removes only files confirmed as created by the previous run; you never need to edit files yourself. Choose **Restart** in the Start menu: with Fast Startup enabled, Windows "Shut down" does not count. If the message persists, keep the folder and report it in [GitHub Issues](https://github.com/royee0503/Minecraft-Tools/issues).
+
+`rollback` does not take over any leftover lock; to clean up, run the installation or download again and agree to recovery.
 
 ## Safety Principles
 
@@ -350,7 +362,8 @@ The entry point for the automated resource pack downloader. It generates and dow
 ## Known Limitations
 
 - **Double-click installation awaits acceptance:** installing by actually double-clicking, launching the game from that installation, a fresh Windows without Python, and the Windows security warning for a downloaded ZIP have not been verified on real machines.
-- **Rerun after interruption:** the recovery list can be hundreds of lines long, and its hint to add `--dry-run` is meant for command-line users.
+- **Interruption and recovery await real-machine acceptance:** Ctrl+C, closing the window, the recovery menu, and two windows at once have only automated tests for the double-click entry.
+- **Recovery list on the command line:** the `mctools install` list can be long; add `--dry-run` to review it first.
 
 - **Hard links:** `mctools install` cannot install to drives that do not support hard links (such as exFAT or FAT32).
 - **Dependency resolution:** The resolver handles the version IDs pinned by dependencies. It is not a general version-range solver and is not guaranteed to cover every dependency combination.

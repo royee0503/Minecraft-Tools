@@ -56,7 +56,7 @@ LOCK_MESSAGES = {
     ),
     "unknown": (
         "無法確認鎖檔的擁有者是否已結束（舊格式或損壞），可能有另一個程序正在使用此目錄。\n"
-        "請勿手動刪除鎖檔；處理方式見 README 的「鎖檔與復原」。"
+        "請勿手動刪除鎖檔。請「重新啟動」電腦後再執行一次，本工具確認安全後會詢問是否接手。"
     ),
 }
 
@@ -88,6 +88,46 @@ def _token(marker: Path) -> str | None:
         return None
     token = data.get("token")
     return token if isinstance(token, str) and token else None
+
+
+BOOT_MARGIN = 120   # 秒；鎖檔必須明顯早於本次開機
+
+
+def _boot_time() -> float | None:
+    """本次開機的時間；無法取得時回傳 None（舊鎖檔維持阻擋）。"""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            ticks = ctypes.windll.kernel32.GetTickCount64
+            ticks.restype = ctypes.c_ulonglong
+            return time.time() - ticks() / 1000
+        uptime = Path("/proc/uptime").read_text(encoding="ascii").split()[0]
+        return time.time() - float(uptime)
+    except (OSError, ValueError, IndexError, AttributeError):
+        return None
+
+
+def _left_before_boot(marker: Path) -> bool:
+    """
+    沒有識別碼的鎖檔（舊格式或損壞）只有一種情況可以接手：
+    它在本次開機之前就寫下了，原寫入者不可能還在執行。
+    """
+    boot = _boot_time()
+    try:
+        return (
+            boot is not None
+            and marker.is_file()
+            and not marker.is_symlink()
+            and marker.stat().st_mtime < boot - BOOT_MARGIN
+        )
+    except OSError:
+        return False
+
+
+def _takeable(marker: Path) -> bool:
+    """鎖檔是否屬於可接手的類型（仍須取得 guard，並經使用者同意）。"""
+    return bool(_token(marker)) or _left_before_boot(marker)
 
 
 @contextlib.contextmanager
@@ -129,7 +169,10 @@ def lock_state(root: Path) -> str:
     if not os.path.lexists(marker):
         return "none"
     if not _token(marker):
-        return "unknown"
+        if not _left_before_boot(marker):
+            return "unknown"
+        if not os.path.lexists(marker.with_name("lock.guard")):
+            return "stale"
     try:
         with marker.with_name("lock.guard").open("r+b") as handle:
             try:
@@ -151,7 +194,8 @@ def lock(
 ) -> Iterator[None]:
     """
     同一個目錄一次只允許一個 mctools 寫入。不可重入。
-    takeover 只接手「原寫入者已結束」的新格式鎖檔；呼叫端須先取得使用者同意。
+    takeover 只接手「原寫入者已結束」的鎖檔：新格式鎖檔，或本次開機前留下的
+    舊格式／損壞鎖檔。呼叫端須先取得使用者同意。
     verify 在取得鎖之後、改寫鎖檔之前執行，丟出例外就放棄且原狀保留。
     tidy 表示釋放後若 .mctools 是空的就移除。
     """
@@ -160,8 +204,8 @@ def lock(
     try:
         with _guard(marker):
             exists = os.path.lexists(marker)
-            if exists and not (takeover and _token(marker)):
-                raise _busy("stale" if _token(marker) else "unknown")
+            if exists and not (takeover and _takeable(marker)):
+                raise _busy("stale" if _takeable(marker) else "unknown")
             if verify:
                 verify()
             token = uuid.uuid4().hex
