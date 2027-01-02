@@ -336,3 +336,17 @@ OPT-02 已提交於本機 `e32adb2`（未 push）。本階段尚未 commit。
 - **測試**：新增 `tests/integration/test_recovery_cli.py` 25 案。Python 3.12.10、3.9.25 各 377 passed、0 skipped；R2／D8 15 項、junction、Ruff、`git diff --check` 通過。另以真實 NUL 與管線 stdin 確認不清除任何檔案。既有測試未修改。
 - **未驗證**：真人在實際終端機按 Y／N／Ctrl+C、隔離實機強制終止後復原（QA-46 REAL）、QA-27/P0 官方 Launcher。
 - **待辦**：README 的手動刪鎖說明尚未更新。
+
+## 2027-01-02 — P1-OPT-04 第 1 部分：QA-46 隔離實機中斷與復原（REAL）
+
+OPT-03 已提交於本機 `4e225c3`。主任核准本部分與真實下載，並指示完成後提交、推送 `feature/P1-work`（取代「不得操作 GitHub」，限此分支）。
+
+- **環境**：Windows、NTFS、Python 3.12.10；`C:\Users\royee\mc-test-p1\case-n`、`case-y`；Minecraft 26.4.1、Fabric Loader 0.20.1、Fabric API 0.170.1+26.4.1（5492 檔，約 621.8 MB）。各目錄預放存檔、設定、手動模組與 `installed.json`。
+- **中斷**：真實下載約 320 檔時強制終止程序；兩案皆留下格式 2 鎖、`lock.guard`、`in_progress` 交易。
+- **唯讀與非互動**：`--dry-run` 列出 322／323 個待清除檔案；管線輸入 `y` 結束碼 1；兩者前後雜湊快照相同。
+- **真人終端機**（主任操作，結束碼自動記錄，畫面輸出未擷取）：Ctrl+C → 130；`n` → 1，`case-n` 與中斷當下完全相同；Enter → 0，原交易 `rolled_back`、新交易 `committed`，未手動解鎖。
+- **結果**：`case-y` 原有存檔、設定、手動模組雜湊不變；`installed.json` 保留原鍵並加入 `fabric-api`；無 `.pending`、`.part`、鎖檔。重跑新增 0，前後快照相同。
+- **文件**：README、README_EN 更新中斷後的復原方式。
+- **僅有自動化、未做實機**：活躍寫入者、舊格式鎖、預覽後變更、回滾中再中斷等負向情境。
+- **OPT-04 未完成**：QA-27/P0 官方 Launcher 冒煙、主任探索式測試（QA-38）、傳統下載器實機回歸。P1-A 尚未通過，P1-B 仍未開放。
+- **原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\OPT-04\qa46\`。

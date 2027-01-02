@@ -202,7 +202,7 @@ Open the Launcher, select the installation profile whose name starts with `mctoo
 - Fabric Loader defaults to the latest stable version. Use `--loader-version` to specify a version.
 - Game files and libraries are verified using SHA-1, while mods are verified using SHA-512 or SHA-1. Some Fabric library hashes are retrieved from the same server as the files themselves and can only protect against transfer corruption. Fabric version configuration files have no official hashes; they are retrieved over HTTPS and checked for the expected version fields. If an existing file does not match the expected content, the installation stops without overwriting or deleting it.
 - If installation fails or you press Ctrl+C, files newly created by that installation are removed. Pre-existing files and files created by other programs are left untouched. Add `--keep-partial` to retain downloaded files for a later retry.
-- If the program is forcibly terminated, use `mctools rollback --dir <dir>` to clean up the incomplete installation. Cleanup is not supported for incomplete installations left by development versions up to and including commit `879e3a1`; those files are retained. If the directory is reported as in use, make sure no other mctools process is running before deleting `<dir>\.mctools\lock`.
+- If the program is forcibly terminated, run the same `mctools install` command again. It lists what the interrupted run left behind and asks `[Y/n]`; press Enter or `Y` to clean up and continue, with no manual lock removal. Press `n` to leave everything unchanged. See [Rolling Back an Incomplete Installation](#rolling-back-an-incomplete-installation).
 - Before updating `installed.json`, the tool creates a backup in `<dir>\.mctools\backups\`.
 - Mods are stored in `<dir>\instances\<profile>\mods\`, keeping the mods for different version profiles separate.
 - Only release versions of Fabric API compatible with the specified Minecraft version are selected. If a newer version becomes available, rerunning the installer stops and asks you to manually remove the old JAR to prevent two versions from coexisting. An old JAR left by a previous incomplete installation will also cause the installer to stop; run `mctools rollback` first.
@@ -214,7 +214,14 @@ Open the Launcher, select the installation profile whose name starts with `mctoo
 
 ### Rolling Back an Incomplete Installation
 
-Use `rollback` to clean up an incomplete installation after a forced termination (such as closing the terminal window), or after using `--keep-partial` if you do not plan to resume. Use the same `--dir` as the installation; the examples below use `D:\mc-test`:
+After a forced termination (such as closing the terminal window), simply run the original install command again:
+
+- The tool first lists the files to remove, restore, and keep, then asks `[Y/n]`. With `--dry-run` it prints the full list without asking or changing anything.
+- After you agree, it cleans up and verifies the result before continuing. If anything cannot be recovered safely, it stops and lists it.
+- Non-interactive input is never treated as consent. It also stops when it cannot confirm that the previous process has exited (for example, a lock file left by an older version).
+- A partial download kept with `--keep-partial` resumes without asking.
+
+To clean up without continuing the installation (including a `--keep-partial` download you do not plan to resume), use `rollback`. Use the same `--dir` as the installation; the examples below use `D:\mc-test`:
 
 ```powershell
 .\.venv\Scripts\mctools rollback --dir D:\mc-test
@@ -223,7 +230,7 @@ Use `rollback` to clean up an incomplete installation after a forced termination
 The tool's messages are in Traditional Chinese.
 
 - On success it prints `已回滾 N 個未完成的安裝，移除 M 個檔案。` (rolled back N incomplete installations and removed M files). If there is nothing to clean up, it prints `沒有未完成的安裝。` (no incomplete installations).
-- A forced termination may leave a lock file behind, producing the message `另一個 mctools 可能正在使用此目錄` (another mctools may be using this directory). **First make sure no other mctools process is working on this directory**, then delete the lock file and run the rollback again:
+- `rollback` does not take over lock files by itself. If a forced termination leaves you with `另一個 mctools 可能正在使用此目錄` (another mctools may be using this directory), prefer running the install command again. If you only want to clean up, **first make sure no other mctools process is working on this directory**, then delete the lock file and run the rollback again:
 
   ```powershell
   Remove-Item D:\mc-test\.mctools\lock
