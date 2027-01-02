@@ -137,6 +137,20 @@ After launching a downloader, follow the prompts to enter the Minecraft version.
 
 ## Mode 2: Quick Installation Command (P0 Testing Version)
 
+### Double-Click Installation on Windows (No Commands)
+
+1. Install [Python](https://www.python.org/downloads/) 3.9 or newer (tick "Add python.exe to PATH").
+2. Open the official Minecraft Launcher once and sign in, then **close it**.
+3. Get the complete project folder and double-click `start\install.cmd`.
+4. Enter a Minecraft version (for example `26.4.1`, or `Q` to cancel).
+5. Review the preview. Installation starts only if you type `Y`; pressing Enter cancels.
+
+The first run creates `.venv` inside the project folder and downloads the required packages. It installs Minecraft, Fabric Loader, and Fabric API into `%APPDATA%\.minecraft` and adds a Launcher installation that uses its own directory. Nothing is installed if the preview fails. The script's messages are in Traditional Chinese.
+
+If the installation is interrupted, double-click again and enter the same version. It lists what was left behind and asks before cleaning up.
+
+To choose another directory, adjust versions, or skip Fabric, use the commands below.
+
 ### Testing Version Notice
 
 - Back up important Minecraft world saves first, and preferably use a separate test directory.

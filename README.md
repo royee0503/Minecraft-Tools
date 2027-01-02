@@ -136,6 +136,20 @@ python vanillatweaks_downloader.py
 
 ## 第二種：懶人包安裝指令（P0 測試版）
 
+### Windows 雙擊安裝（不用打指令）
+
+1. 安裝 [Python](https://www.python.org/downloads/) 3.9 以上（安裝時勾選「Add python.exe to PATH」）。
+2. 開啟過一次 Minecraft 官方啟動器並登入，然後**關閉它**。
+3. 取得完整的專案資料夾，雙擊 `start\install.cmd`。
+4. 輸入 Minecraft 版本（例如 `26.4.1`，`Q` 取消）。
+5. 看過安裝預覽後，輸入 `Y` 才會開始安裝；直接按 Enter 是取消。
+
+第一次執行會在專案資料夾建立 `.venv` 並下載必要套件。安裝內容是 Minecraft、Fabric Loader、Fabric API，寫入 `%APPDATA%\.minecraft`，並在官方啟動器新增一個使用獨立資料夾的安裝設定。預覽沒通過就不會安裝。
+
+中途被中斷時，再雙擊一次、輸入同一版本即可；程式會列出上次留下的檔案，詢問後才清除。
+
+需要指定其他目錄、版本細節或不裝 Fabric 時，請使用下面的指令方式。
+
 ### 測試版使用提醒
 
 - 建議先備份重要的 Minecraft 存檔，並優先使用獨立測試目錄。

@@ -1,0 +1,2 @@
+# 批次檔一律用 CRLF，下載 ZIP 或不同 git 設定都能雙擊執行
+*.cmd text eol=crlf

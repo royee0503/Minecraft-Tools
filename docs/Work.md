@@ -367,3 +367,14 @@ OPT-03 已提交於本機 `4e225c3`。主任核准本部分與真實下載，並
 - **Vanilla Tweaks（26.4）**：兩次結束碼 0，ZIP 內含 125／125；第二次另存 ` (1).zip`，第一份雜湊不變。
 - **發現（未修改）**：`mods.json` 的 `wi-zoom` 專案在 Modrinth API 回 404（專案本身不存在或未公開）；該模組每次都會列為錯誤，整體結束碼仍為 0。
 - **原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\OPT-04\downloader\`。
+
+## 2027-01-02 — P1-UX-01：Windows 雙擊安裝入口
+
+主任指示新增（P1_Plan §0.4）。OPT-04 仍未結案：主任探索式測試（QA-38）未完成；P1-B 維持阻擋。
+
+- **新增**：`start/install.cmd`、`start/quick_install.py`、`start/no_python.txt`、`.gitattributes`（`*.cmd` 用 CRLF）、`tests/integration/test_quick_install.py`；README、README_EN 加入操作說明。`src/` 未修改。
+- **行為**：兩種 Launcher 設定檔並存時詢問使用哪一個；子程序執行中按 Ctrl+C 由子程序完成回滾，外層只等待。
+- **自動化（MOCK）**：新增 24 案，含缺少／過舊 Python（實際執行 `.cmd`；過舊以調高門檻模擬）、錯誤版本與指令注入樣式輸入、預覽失敗、取消、非互動、重跑、`.venv` 損壞與依賴失敗。
+- **REAL（不安裝遊戲檔案）**：含中文、空格、括號的路徑首次執行建立 `.venv` 並安裝套件、查無版本後取消；第二次沿用環境並完成 26.4 唯讀預覽，非互動輸入被拒；Launcher 設定檔雜湊不變。
+- **未驗收**：真人雙擊、Y 安裝、視窗中斷後重跑；全新機器未裝 Python；下載 ZIP 時 Windows 的安全警告；路徑含 `&` 時的雙擊。
+- **原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\UX-01\`。

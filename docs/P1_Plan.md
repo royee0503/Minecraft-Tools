@@ -74,6 +74,18 @@
 
 建立前後必須記錄 Git 命令、退出碼、repo、原始 HEAD、分支、main SHA、D8/R2 祖先、工作區/worktree 狀態及 BR 檢查結果。建立後驗 `feature/P1-work` SHA 等於 main/base、無 upstream、原 main/HEAD、工作區及 worktree 不變；這不代表原始碼或產品 QA PASS。01A 回報直接在對話中提交，不寫 repo；主任確認 01A 報告 PASS 並核准 01B 後才能沿用此已建立驗證的分支建隔離 worktree（§7.2），不得再建第二個 P1 分支。若已建立分支而後續勘查 BLOCKED，保留現況等主任決策，不能自行刪除、移動或重建 ref。
 
+### 0.4 P1-UX-01 — Windows 雙擊安裝入口（2027-01-02 主任指示新增）
+
+獨立子任務，來源為 P1-A 探索式回饋「指令太長」。不屬於原 16 個子階段，不改變其相依順序、QA-01～46 或任何閘門；OPT-04 未結案前 P1-B 仍 BLOCKED。
+
+| 項目 | 內容 |
+|---|---|
+| 範圍 | `start/install.cmd` 與 `start/quick_install.py`：定位專案、檢查 Python ≥3.9、建立或沿用 `.venv`、安裝依賴；詢問版本；固定安裝 Minecraft＋Fabric Loader＋Fabric API 並新增官方 Launcher 設定；先 dry-run，輸入 Y 才安裝 |
+| 邊界 | 呼叫既有 `mctools install` 進入點，不複製安裝／回滾演算法；以參數清單傳遞使用者輸入；保留原 CLI 與傳統下載器；不接 `--mods-config`；不加第三方啟動器、GUI 或管理員權限 |
+| 失敗行為 | Python 缺少／過舊、`.venv` 損壞、依賴安裝失敗、預覽失敗、非互動輸入：停止且不安裝；不自動刪除既有 `.venv` |
+| 驗收 | 首次與重複執行、Python 缺少／不符、錯誤版本、預覽失敗與取消、中文與含空格路徑、中斷後重跑、CLI 與傳統下載器回歸、Windows 雙擊實機操作（主任） |
+| 交付 | 本機提交於 `feature/P1-work`；推送、合併 main 及 P1-B 另待核准 |
+
 ## 1. 開發目的與範圍
 
 保留現有兩種操作模式，在 P0 已能安裝 Minecraft、Fabric Loader、Fabric API 並以官方 Launcher 啟動的基礎上，把現有 `mods.json` 整合至第二種「懶人包安裝指令」。同一份模組清單可服務熟手與新手，避免維護兩份清單。
