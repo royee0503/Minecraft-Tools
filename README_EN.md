@@ -10,9 +10,9 @@ This is an open-source automated download and installation tool for Minecraft Ja
 
 This is a personal open-source side project, not an official Minecraft product.
 
-> **Current status: P0 testing version**
+> **Current status: P1-A development testing version**
 >
-> The quick installation feature has been merged into the `main` branch. It is still a testing version, and no official release has been published. The author has manually tested game startup and verified the isolation of world saves, mods, and game settings. For open issues and untested areas, see [Known Limitations](#known-limitations-p0). P1 features are still planned.
+> The base quick installation (P0) has been merged into the `main` branch. The double-click entry `start\install.cmd`, input validation, and interruption recovery (P1-A) exist only on the `feature/P1-work` branch. They have **not completed acceptance testing and are not merged into `main`**, and no official release has been published. See [Known Limitations](#known-limitations). Automatic deployment of the mod list (P1-B) is not implemented.
 
 ## Features and Usage Modes
 
@@ -25,7 +25,7 @@ Ideal for players who are familiar with installing Minecraft mods and prefer to 
 - Customize the mod list and download location.
 - After downloading, manually install Fabric Loader, the required dependency APIs, and the mods.
 
-### Mode 2: Quick Installation (P0 Testing Version)
+### Mode 2: Quick Installation (P1-A Development Testing)
 
 Ideal for players who are unfamiliar with installing Minecraft mods or want to quickly set up an isolated game environment.
 
@@ -34,9 +34,10 @@ Ideal for players who are unfamiliar with installing Minecraft mods or want to q
 - Automatically download a compatible Fabric API version.
 - Optionally create an installation profile in the official Minecraft Launcher.
 - Set up an isolated game environment.
-- Support installation previews, file integrity verification, and rollback on installation failure.
+- Support installation previews, file integrity verification, rollback on installation failure, and recovery after interruption.
+- On Windows, install by double-clicking `start\install.cmd` (recommended).
 
-The P0 quick installation command currently sets up only the base game environment. Automatic deployment of additional mods listed in `mods.json` is not yet integrated. Other mods must still be installed manually; full mod deployment is planned for P1.
+Quick installation currently sets up only the base game environment. Automatic deployment of additional mods listed in `mods.json` is not yet integrated. Other mods must still be installed manually; full mod deployment is planned for P1-B.
 
 ### Standalone Resource Pack Downloader
 
@@ -46,7 +47,7 @@ The P0 quick installation command currently sets up only the base game environme
 
 ### Feature Comparison
 
-| Feature | Traditional Interactive Downloads | Quick Installation (P0) |
+| Feature | Traditional Interactive Downloads | Quick Installation |
 | --- | --- | --- |
 | Select a Minecraft version | Supported | Supported |
 | Download mods from `mods.json` | Supported | Planned for P1 |
@@ -135,9 +136,11 @@ Enter `deactivate` to exit the virtual environment. The next time you open a ter
 
 After launching a downloader, follow the prompts to enter the Minecraft version. Both tools can be cancelled at any time: enter `q` or press Ctrl+C in the mod downloader; press Q in the resource pack downloader (on Windows terminals, cancellation is immediate; on other platforms, enter `q` and press Enter).
 
-## Mode 2: Quick Installation Command (P0 Testing Version)
+## Mode 2: Quick Installation (P1-A Development Testing)
 
-### Double-Click Installation on Windows (No Commands)
+### Recommended: Double-Click Installation on Windows (No Commands)
+
+Get the `feature/P1-work` branch (`git clone -b feature/P1-work …`, or switch to that branch on GitHub, download the ZIP, and extract all of it).
 
 1. Install [Python](https://www.python.org/downloads/) 3.9 or newer (tick "Add python.exe to PATH").
 2. Open the official Minecraft Launcher once and sign in, then **close it**.
@@ -145,9 +148,14 @@ After launching a downloader, follow the prompts to enter the Minecraft version.
 4. Enter a Minecraft version (for example `26.4.1`, or `Q` to cancel).
 5. Review the preview. Installation starts only if you type `Y`; pressing Enter cancels.
 
-The first run creates `.venv` inside the project folder and downloads the required packages. It installs Minecraft, Fabric Loader, and Fabric API into `%APPDATA%\.minecraft` and adds a Launcher installation that uses its own directory. Nothing is installed if the preview fails. The script's messages are in Traditional Chinese.
+The first run creates `.venv` inside the project folder and downloads the required packages (network required); later runs reuse it. It installs Minecraft, Fabric Loader, and Fabric API into `%APPDATA%\.minecraft` and adds a Launcher installation that uses its own directory. Nothing is installed if the preview fails. The script's messages are in Traditional Chinese.
 
-If the installation is interrupted, double-click again and enter the same version. It lists what was left behind and asks before cleaning up.
+**Interruption and recovery**
+
+- Ctrl+C during installation removes the files added by that run. Windows may then ask whether to terminate the batch job (Y/N): type `N` to keep the window open and read the result; `Y` closes it immediately.
+- After closing the window or a crash, double-click again and enter the same version. The preview lists what was left behind (the list can be long). Type `y` to start, then agree to the cleanup at `[Y/n]`. No manual lock removal is needed.
+
+### Advanced: PowerShell Commands
 
 To choose another directory, adjust versions, or skip Fabric, use the commands below.
 
@@ -267,6 +275,10 @@ The following describes how the two standalone downloaders protect files. For th
 ```text
 modrinth_downloader.py        Mod downloader entry point
 vanillatweaks_downloader.py   Resource pack downloader entry point
+start/
+├── install.cmd      Windows double-click entry point
+├── quick_install.py Environment setup, version prompt, preview, and confirmation
+└── no_python.txt    Message shown when Python is missing
 src/minecraft_tools/
 ├── cli/             Interactive interface, installation commands, and output
 ├── core/            Configuration loading and error classes
@@ -335,7 +347,10 @@ The entry point for the automated resource pack downloader. It generates and dow
 - Files are saved as `~/Downloads/VanillaTweaks_MC<entered version>.zip`.
 - To add or remove packs, edit the lists in `src/minecraft_tools/services/resourcepack_manager.py`. Use the website's internal pack names, such as `NoFog`.
 
-## Known Limitations (P0)
+## Known Limitations
+
+- **Double-click installation awaits acceptance:** installing by actually double-clicking, launching the game from that installation, a fresh Windows without Python, and the Windows security warning for a downloaded ZIP have not been verified on real machines.
+- **Rerun after interruption:** the recovery list can be hundreds of lines long, and its hint to add `--dry-run` is meant for command-line users.
 
 - **Hard links:** `mctools install` cannot install to drives that do not support hard links (such as exFAT or FAT32).
 - **Dependency resolution:** The resolver handles the version IDs pinned by dependencies. It is not a general version-range solver and is not guaranteed to cover every dependency combination.
@@ -347,7 +362,7 @@ The entry point for the automated resource pack downloader. It generates and dow
 
 ## Future Development Roadmap (P1)
 
-The following items are planned and have not yet been implemented:
+The following P1-B items are planned and have not yet been implemented:
 
 - [ ] Integrate `mods.json` into the quick installation command.
 - [ ] Automatically download and deploy compatible mods to the specified isolated game environment.

@@ -379,3 +379,33 @@ OPT-03 已提交於本機 `4e225c3`。主任核准本部分與真實下載，並
 - **未驗收**：真人雙擊、Y 安裝、視窗中斷後重跑；全新機器未裝 Python；下載 ZIP 時 Windows 的安全警告；路徑含 `&` 時的雙擊。
 - **原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\UX-01\`。
 - **啟動檢查**：以 Windows 預設「開啟」動作（ShellExecute，非滑鼠雙擊）執行 `start/install.cmd`，程序樹到達 `quick_install.py --run` 並等待版本輸入。畫面內容未擷取，未輸入任何資料；真人雙擊與安裝仍待驗收。
+
+## 2027-01-02 — P1-UX-01 驗收及 OPT-04 剩餘驗收
+
+基準 `280674835ac2a1287c3b4f2c26e64d451e224f57`，隔離 worktree，開工前工作區乾淨、`FETCH_HEAD` 自 16:59 未變。本次只做本機工作，未操作 GitHub。**產品程式與安裝腳本未修改**，沒有新增 pytest 案例。
+
+**隔離方式：** 以 `git archive` ZIP 解壓到 `C:\Users\royee\mc-test-p1\ux`；僅測試程序的 `APPDATA` 指向假 `.minecraft`；在真實主控台讀取畫面並注入按鍵（非真人操作）。測試前後真實 `.minecraft` 的 Launcher 設定雜湊與交易紀錄不變。
+
+**UX 驗收（矩陣見 P1_Plan §0.4）：** UX-QA-04、05、06、10 PASS；01、02、03、08、09 TODO；07 BLOCKED。
+
+**OPT-04 補做（REAL，隔離目錄）：**
+- 活躍 writer：第二個安裝與 rollback 皆結束碼 1，鎖不變，第一個正常完成。
+- 舊格式鎖（真實中斷後改寫為 PID 格式）：安裝與 dry-run 皆拒絕，檔案不變。
+- QA-37：移除本次安裝的一個檔案，重跑只補 1 檔。
+- keep-partial：Ctrl+C 保留 330 檔，重跑不詢問直接接續。
+- Modrinth 下載中強制終止：非互動重跑拒絕且不變；同意後只清暫存檔，已完成 JAR 不變。
+- Vanilla Tweaks 下載中強制終止：重跑列出暫存檔、不刪除，另行下載完成。
+
+**測試工具的無效結果：** 第一輪 Ctrl+C 因測試子程序繼承「忽略 Ctrl+C」而未送達（探針確認），該輪不計；紀錄保留為 `scenarios-run1-harness-invalid.log`。Windows Terminal 下的視窗關閉訊息無效，改用傳統主控台視窗。
+
+**回歸（Python 3.12.10／3.9.25）：** `pytest -q -rs` 各 401 passed、0 fail、0 skip；`-k "r2_ or d8_"` 各 15 passed；junction 各 1 passed；`test_quick_install.py` 各 24 passed；`ruff check src tests start` 與 `git diff --check` 結束碼 0。
+
+**文件：** README、README_EN（P1-A 狀態、雙擊為推薦方式、目錄結構、限制）；P1_Plan v0.8。
+
+**發現（未修改，待主任決定）：**
+1. Ctrl+C 後出現「要終止批次工作嗎」，回答 Y 視窗直接關閉。暫以 README 說明。
+2. 中斷後重跑，預覽列出全部清除清單（數百行），提示中的 `--dry-run` 對雙擊使用者無意義；需改 `src/`，超出入口範圍。
+3. 另一程序正在寫入時，訊息仍建議手動刪除 lock，措辭有誤導風險；需改 `src/`。
+4. `mods.json` 的 `wi-zoom` 在 Modrinth 回 404（既有）。
+
+**原始輸出**（版控外）：`C:\Users\royee\Minecraft-Tools-P1-evidence\UX-01\acceptance\`、`UX-01\regression\`、`OPT-04\remaining\`。
