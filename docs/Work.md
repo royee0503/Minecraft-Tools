@@ -323,3 +323,16 @@ OPT-01 已提交於本機 `0f66f1d`（未 push）。主任核准三項建議後�
 - **交給 OPT-03**：Y/n 提示與三入口分派；`install()` 傳 `require_recovered=True`；復原檢查須早於 `inspect`。接上之前，傳統下載器被強制終止後重跑會因殘鎖停止，需手動刪除鎖檔。
 - **未涵蓋**：QA-31 的中斷清理（僅回報）；QA-33、34 的實機項目；journal 無 `fsync`，斷電耐久性未驗證；網路磁碟的檔案鎖未驗證。
 - **已知限制**：只剩無法確認歸屬的檔案時 journal 仍標 `rolled_back`（沿用原行為），僅能由 partial 結果得知。
+
+## 2027-01-02 — P1-OPT-03 互動式復原確認層
+
+OPT-02 已提交於本機 `e32adb2`（未 push）。本階段尚未 commit。
+
+- **確認層** `cli/recovery_prompt.py`：Y／y／Enter 同意，N 取消（結束碼 1），其他輸入重問，Ctrl+C 130，EOF 或非互動 stdin 不視為同意。只呼叫 OPT-02 服務，不自行刪檔或解鎖。詢問時每類最多列 20 個檔案。
+- **`mctools install`**：版本確認後、`inspect` 與任何寫入前檢查；完整復原且重新預覽無遺留才繼續，並以 `require_recovered=True` 在新鎖內重檢。`--dry-run` 只列完整清單；遇阻擋時結束碼 1。`keep_partial` 交易直接接續。
+- **傳統 Modrinth**：同一確認層，分派到 `mod_folder` 服務。
+- **Vanilla Tweaks**：只列出疑似殘留暫存檔，不刪除。
+- **既有 `mctools rollback`**：行為未改。
+- **測試**：新增 `tests/integration/test_recovery_cli.py` 25 案。Python 3.12.10、3.9.25 各 377 passed、0 skipped；R2／D8 15 項、junction、Ruff、`git diff --check` 通過。另以真實 NUL 與管線 stdin 確認不清除任何檔案。既有測試未修改。
+- **未驗證**：真人在實際終端機按 Y／N／Ctrl+C、隔離實機強制終止後復原（QA-46 REAL）、QA-27/P0 官方 Launcher。
+- **待辦**：README 的手動刪鎖說明尚未更新。

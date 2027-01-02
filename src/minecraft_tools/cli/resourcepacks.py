@@ -21,6 +21,7 @@ from ..providers.vanillatweaks import (
 from ..services.resourcepack_manager import (
     DEFAULT_VERSION,
     VERSION_PATTERN,
+    leftover_downloads,
     normalize_version,
     pick_pack_set,
     read_selected_packs,
@@ -247,6 +248,17 @@ def ask_version(supported: list[str]) -> str | None:
         return text
 
 
+def report_leftovers(folder: Path) -> None:
+    """只提示可能的中斷殘留；沒有歸屬紀錄，不清除。"""
+    names = leftover_downloads(folder)
+    if not names:
+        return
+    print("提醒：下載資料夾有下列暫存檔，可能是先前中斷留下的，也可能是另一個下載正在進行。")
+    print("本程式不會刪除，確認沒有其他下載後可自行刪除：")
+    for name in names:
+        print(f"  - {name}")
+
+
 def run() -> int:
     with requests.Session() as session:
         secure(session)
@@ -284,6 +296,7 @@ def run() -> int:
         pack_label, packs = pick_pack_set(version)
         print(f"材質包清單：{pack_label}（{len(packs)} 個）")
         print(f"下載位置：{DOWNLOAD_DIR}\n")
+        report_leftovers(DOWNLOAD_DIR)
 
         # 步驟 1：分類資料已在上面讀取完成。
         print("1. 分類資料讀取完成。")

@@ -29,6 +29,7 @@ from ..services.mod_manager import (
     process_mod,
     save_installed,
 )
+from . import recovery_prompt
 
 REQUEST_DELAY = 0.15        # 每個模組之間的間隔秒數，避免請求過密
 REPORT_FILENAME = "download_report.json"
@@ -188,7 +189,10 @@ def run(config_path: Path) -> int:
     ]
     known_ids = set(get_project_names(listed_projects))
 
-    with mod_folder.session(folder) as temps:
+    if not recovery_prompt.confirm_recovery(folder, mod_folder.preview, mod_folder.recover):
+        return 1
+
+    with mod_folder.session(folder, require_recovered=True) as temps:
         backup = backup_invalid_installed(folder)
         if backup:
             print(f"提醒：installed.json 損壞，已備份為 {backup.name}，本次重新建立紀錄。\n")

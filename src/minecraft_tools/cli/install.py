@@ -13,8 +13,10 @@ from ..services import (
     launcher_manager,
     loader_manager,
     mod_manager,
+    recovery,
     version_manager,
 )
+from . import recovery_prompt
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,6 +75,13 @@ def run(args: argparse.Namespace) -> int:
         plan = loader_manager.add_fabric(session, plan, args.loader_version)
         if not args.no_fabric_api:
             plan = mod_manager.add_fabric_api(plan)
+
+    # 版本確認之後、比對既有檔案與任何寫入之前，處理上次未完成的安裝。
+    blocked = False
+    if args.dry_run:
+        blocked = not recovery_prompt.preview_only(root, recovery.preview)
+    elif not recovery_prompt.confirm_recovery(root, recovery.preview, recovery.recover):
+        return 1
     missing, conflicts = version_manager.inspect(plan, root)
 
     counts = Counter(item.kind for item in plan.tasks + plan.final + plan.documents)
@@ -106,12 +115,11 @@ def run(args: argparse.Namespace) -> int:
             for path in conflicts[:10]:
                 print(f"  - {path}")
         print("（dry-run：未寫入任何檔案）")
-        return 1 if conflicts else 0
+        return 1 if conflicts or blocked else 0
 
-    if install_transaction.pending(root):
-        print("注意：有先前未完成的安裝。本次用到的檔案會併入；其餘可用 mctools rollback 清除。")
     count = version_manager.install(
         plan, root, _progress, keep_partial=args.keep_partial, notify=print,
+        require_recovered=True,
     )
     if plan.documents:
         print(f"完成：新增 {count} 個檔案。")

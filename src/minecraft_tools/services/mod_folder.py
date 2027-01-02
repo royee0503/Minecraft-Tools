@@ -59,9 +59,14 @@ class TempLog:
 
 
 @contextlib.contextmanager
-def session(folder: Path) -> Iterator[TempLog]:
-    """下載期間獨占資料夾；正常結束後不留下 .mctools。"""
+def session(folder: Path, require_recovered: bool = False) -> Iterator[TempLog]:
+    """
+    下載期間獨占資料夾；正常結束後不留下 .mctools。
+    require_recovered 時，取得鎖後若仍有未清除的暫存檔就停止。
+    """
     with transactions.lock(folder, tidy=True):
+        if require_recovered and _recorded(folder):
+            raise InstallError("仍有中斷下載的暫存檔需要先清除，未下載任何檔案。")
         log = TempLog(folder)
         try:
             yield log
@@ -81,7 +86,7 @@ def preview(folder: Path) -> RecoveryPreview:
     try:
         state = transactions.lock_state(folder)
         if state in ("active", "unknown"):
-            return RecoveryPreview("blocked", state, reason="無法確認沒有其他下載正在使用此資料夾")
+            return RecoveryPreview("blocked", state, reason="另一個下載程式可能正在使用此資料夾，或鎖檔無法確認")
         items, snapshot = _scan(folder)
     except (InstallError, OSError) as exc:
         return RecoveryPreview("blocked", "unknown", reason=str(exc))
